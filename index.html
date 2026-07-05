@@ -96,9 +96,10 @@ canvas{display:block}
 .tl-node.active{background:var(--gold);border-color:#fff;box-shadow:0 0 12px rgba(216,179,106,.9);
   transform:translate(-50%,-50%) scale(1.45)}
 .tl-node.decision::after{content:"";position:absolute;inset:-5px;border:1px dashed rgba(216,179,106,.7);border-radius:50%}
-.tl-yr{position:absolute;top:14px;transform:translateX(-50%);font-size:9.5px;letter-spacing:.06em;
+.tl-yr{position:absolute;top:12px;transform:translateX(-50%);font-size:9.5px;letter-spacing:.06em;
   color:var(--paper-dim);white-space:nowrap;pointer-events:none}
-#tl-caption{text-align:center;font-size:10.5px;letter-spacing:.34em;color:var(--paper-dim);margin-bottom:12px}
+.tl-yr.alt{top:auto;bottom:11px}
+#tl-caption{text-align:center;font-size:10.5px;letter-spacing:.34em;color:var(--paper-dim);margin-bottom:22px}
 
 /* ============ 控制列 ============ */
 #controls{position:fixed;right:24px;bottom:96px;z-index:7;display:flex;flex-direction:column;gap:8px;align-items:flex-end}
@@ -153,7 +154,7 @@ canvas{display:block}
 #btn-rewind:hover{transform:translateY(-2px);box-shadow:0 6px 22px rgba(216,179,106,.4)}
 
 /* ============ 技能卡 ============ */
-#skillcards{position:fixed;left:50%;top:16%;transform:translateX(-50%);z-index:12;display:flex;gap:14px;pointer-events:none}
+#skillcards{position:fixed;left:50%;top:26%;transform:translateX(-50%);z-index:12;display:flex;gap:14px;pointer-events:none}
 .skillcard{width:118px;padding:14px 10px 12px;text-align:center;border-radius:7px;
   background:linear-gradient(170deg,rgba(46,64,87,.94),rgba(22,34,47,.94));
   border:1px solid var(--ishikawa);opacity:0;transform:translateY(20px) scale(.9);
@@ -164,7 +165,7 @@ canvas{display:block}
 @keyframes cardin{to{opacity:1;transform:none}}
 
 /* ============ 事件印章 ============ */
-#stamp{position:fixed;left:50%;top:30%;transform:translate(-50%,-50%) rotate(-6deg) scale(2.2);z-index:12;
+#stamp{position:fixed;left:50%;top:42%;transform:translate(-50%,-50%) rotate(-6deg) scale(2.2);z-index:12;
   font-family:var(--serif);font-weight:700;color:var(--ishikawa);border:3px solid var(--ishikawa);
   border-radius:6px;padding:12px 22px;font-size:clamp(16px,2.6vw,24px);letter-spacing:.14em;text-align:center;
   opacity:0;pointer-events:none;background:rgba(14,22,32,.35);text-shadow:0 0 18px rgba(127,184,217,.6)}
@@ -231,9 +232,11 @@ canvas{display:block}
   border-top:1px solid rgba(216,179,106,.3);padding-top:14px;margin-top:6px}
 
 /* 旁白字幕 */
-#narration{position:fixed;left:50%;bottom:168px;transform:translateX(-50%);z-index:8;
-  max-width:min(760px,86vw);text-align:center;font-family:var(--serif);
-  font-size:clamp(13px,1.9vw,16.5px);line-height:2;color:var(--paper);
+#narration{position:fixed;left:50%;top:74px;transform:translateX(-50%);z-index:8;
+  max-width:min(640px,58vw);text-align:center;font-family:var(--serif);
+  font-size:clamp(13px,1.8vw,16px);line-height:1.9;color:var(--paper);
+  background:rgba(14,22,32,.62);backdrop-filter:blur(2px);border-radius:6px;
+  border:1px solid rgba(216,179,106,.25);padding:8px 22px;
   text-shadow:0 1px 12px rgba(8,14,22,.95);opacity:0;transition:opacity 1s ease;pointer-events:none}
 #narration.show{opacity:1}
 
@@ -245,7 +248,11 @@ canvas{display:block}
   #controls{right:12px;bottom:auto;top:76px}
   #channel-bug .txt{display:none}
   .tl-yr{display:none}
-  #narration{bottom:210px}
+  #narration{top:64px;left:12px;right:148px;transform:none;max-width:none;
+    text-align:left;font-size:12px;padding:6px 12px}
+  #lt-sub{max-height:26vh;font-size:12px}
+  #skillcards{gap:8px}
+  .skillcard{width:92px}
 }
 </style>
 </head>
@@ -1160,9 +1167,13 @@ function animate(){
   renderer.render(scene, camera);
 }
 
-/* HTML 標籤投影 */
+/* HTML 標籤投影(含螢幕空間防重疊) */
 const _v = new THREE.Vector3();
+function rectsClash(a, b){
+  return !(a.r < b.l || a.l > b.r || a.b < b.t || a.t > b.b);
+}
 function updateLabels(){
+  const cand = [];
   nodeObjs.forEach((n,i)=>{
     _v.setFromMatrixPosition(n.group.matrixWorld);
     _v.y += 3.4;
@@ -1172,11 +1183,40 @@ function updateLabels(){
     n.labelEl.style.left = x+'px';
     n.labelEl.style.top = y+'px';
     const dist = camera.position.distanceTo(n.group.position);
-    if(behind || i > state.maxVisited || dist > 130){
+    if(behind || i > state.maxVisited || dist > 120){
       n.labelEl.classList.add('hidden');
     }else{
-      n.labelEl.classList.remove('hidden');
-      n.labelEl.classList.toggle('faded', i!==state.idx && dist>60);
+      cand.push({n, i, x, y, dist, active: i===state.idx});
+    }
+  });
+
+  // 優先序:目前章節 > 距離近者
+  cand.sort((a,b)=>(b.active - a.active) || (a.dist - b.dist));
+
+  // 避讓區:先把固定 UI 區域放入已佔用矩形
+  const kept = [];
+  const lt = document.getElementById('lower-third');
+  if(lt.classList.contains('show')){
+    const r = lt.getBoundingClientRect();
+    kept.push({l:r.left-6, r:r.right+6, t:r.top-6, b:r.bottom+6});
+  }
+  const sp = document.getElementById('stats-panel').getBoundingClientRect();
+  kept.push({l:sp.left-6, r:sp.right+6, t:sp.top-6, b:sp.bottom+6});
+  // 底部時間軸帶
+  kept.push({l:0, r:W(), t:H()-78, b:H()});
+
+  cand.forEach(c=>{
+    const w = (c.n.labelEl.offsetWidth || 150) + 14;
+    const h = (c.n.labelEl.offsetHeight || 34) + 10;
+    // 標籤 transform: translate(-50%,-120%)
+    const rect = {l:c.x - w/2, r:c.x + w/2, t:c.y - h*1.2 - 5, b:c.y - h*0.2 + 5};
+    const clash = kept.some(k=>rectsClash(rect, k));
+    if(clash && !c.active){
+      c.n.labelEl.classList.add('hidden');
+    }else{
+      c.n.labelEl.classList.remove('hidden');
+      c.n.labelEl.classList.toggle('faded', !c.active && c.dist > 60);
+      kept.push(rect);
     }
   });
 }
@@ -1335,7 +1375,7 @@ function buildTimeline(){
     });
     track.appendChild(n);
     const yr = document.createElement('div');
-    yr.className = 'tl-yr';
+    yr.className = 'tl-yr' + (i%2 ? ' alt' : '');
     yr.style.left = pct+'%';
     yr.textContent = s.year.split('-')[0];
     track.appendChild(yr);
