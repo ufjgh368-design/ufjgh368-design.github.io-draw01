@@ -1,474 +1,1220 @@
-import React, { useState, useEffect } from 'react';
-import { Camera, Map, BookOpen, Star, RefreshCw, ChevronRight, Award, MapPin, Wind, Palette, CheckCircle, XCircle } from 'lucide-react';
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>風城的水彩人生 — 李澤藩 3D 生命地圖</title>
+<style>
+:root{
+  --paper:#F6F1E4;
+  --paper-dim:#E9E2D0;
+  --ink:#1B2733;
+  --ink-soft:rgba(23,34,46,.88);
+  --indigo:#26435C;
+  --mist:#7FA9C3;
+  --water:#5E93B8;
+  --sepia:#8C6A4E;
+  --gold:#C9A25E;
+  --moss:#75866B;
+  --danger:#8f5a52;
+  --serif:"Noto Serif TC","Songti TC","PMingLiU","Source Han Serif TC",serif;
+  --sans:"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:100%;height:100%;overflow:hidden;background:#0e161d;font-family:var(--sans);color:var(--paper)}
+#stage{position:fixed;inset:0}
+#stage canvas{display:block;transition:filter 1.2s ease}
+body.grayworld #stage canvas{filter:grayscale(1) brightness(.62) contrast(1.05)}
+button{font-family:var(--sans);cursor:pointer}
 
-// --- 資料定義 ---
+/* ---------- 開場畫面 ---------- */
+#introScreen{position:fixed;inset:0;z-index:60;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;
+  background:
+    radial-gradient(1200px 700px at 50% 20%, rgba(127,169,195,.28), transparent 60%),
+    radial-gradient(900px 600px at 20% 90%, rgba(140,106,78,.22), transparent 60%),
+    linear-gradient(180deg,#101a22 0%,#16232d 55%,#101a22 100%);
+  transition:opacity 1.4s ease}
+#introScreen.hide{opacity:0;pointer-events:none}
+.intro-eyebrow{font-size:13px;letter-spacing:.55em;text-indent:.55em;color:var(--gold);border:1px solid rgba(201,162,94,.5);padding:8px 18px;margin-bottom:26px}
+.intro-title{font-family:var(--serif);font-size:clamp(38px,7vw,76px);font-weight:700;letter-spacing:.12em;color:var(--paper);text-shadow:0 4px 30px rgba(94,147,184,.35)}
+.intro-sub{font-family:var(--serif);font-size:clamp(16px,2.4vw,24px);margin-top:14px;color:var(--mist);letter-spacing:.3em}
+.intro-line{width:120px;height:1px;background:linear-gradient(90deg,transparent,var(--gold),transparent);margin:30px 0}
+.intro-desc{max-width:560px;font-size:14px;line-height:2;color:rgba(246,241,228,.75);padding:0 24px}
+#startBtn{margin-top:38px;font-family:var(--serif);font-size:18px;letter-spacing:.3em;text-indent:.3em;padding:16px 52px;color:var(--ink);
+  background:linear-gradient(135deg,#e9dfc4,#cfae6e);border:none;border-radius:2px;box-shadow:0 6px 30px rgba(201,162,94,.35);transition:transform .25s,box-shadow .25s}
+#startBtn:hover{transform:translateY(-2px);box-shadow:0 10px 36px rgba(201,162,94,.5)}
+.intro-hint{margin-top:20px;font-size:12px;color:rgba(246,241,228,.45);letter-spacing:.2em}
 
-const INITIAL_STATS = {
-  藝術信念: 10,
-  土地情感: 20,
-  水彩觀察力: 10,
-  創作實驗: 5,
-  教育影響力: 5,
-  地方記憶: 15,
+/* ---------- 頂部節目列 ---------- */
+#topBar{position:fixed;top:0;left:0;right:0;z-index:30;display:flex;align-items:stretch;justify-content:space-between;pointer-events:none;
+  padding:14px 18px 0;opacity:0;transition:opacity .8s ease}
+body.playing #topBar{opacity:1}
+.bug{pointer-events:auto;display:flex;align-items:center;gap:10px;background:var(--ink-soft);border:1px solid rgba(201,162,94,.45);border-left:3px solid var(--gold);
+  padding:8px 16px;backdrop-filter:blur(6px)}
+.bug .dot{width:8px;height:8px;border-radius:50%;background:#c0392b;animation:blink 1.6s infinite}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.25}}
+.bug .t1{font-size:12px;letter-spacing:.3em;color:var(--gold)}
+.bug .t2{font-family:var(--serif);font-size:14px;letter-spacing:.15em}
+#yearBox{text-align:center;pointer-events:none}
+#yearNum{font-family:var(--serif);font-size:clamp(30px,4.5vw,46px);font-weight:700;letter-spacing:.08em;color:var(--paper);text-shadow:0 2px 18px rgba(0,0,0,.5);line-height:1}
+#yearEra{font-size:11px;letter-spacing:.5em;text-indent:.5em;color:var(--mist);margin-top:4px}
+.top-right{display:flex;gap:8px;align-items:flex-start;pointer-events:auto}
+.chrome-btn{background:var(--ink-soft);color:var(--paper);border:1px solid rgba(127,169,195,.45);padding:9px 14px;font-size:12px;letter-spacing:.15em;
+  backdrop-filter:blur(6px);transition:border-color .2s,color .2s}
+.chrome-btn:hover{border-color:var(--gold);color:var(--gold)}
+.chrome-btn.active{background:linear-gradient(135deg,#3a5872,#26435C);border-color:var(--mist);color:#eaf4f8}
+
+/* ---------- 時間軸 ---------- */
+#timeline{position:fixed;top:78px;left:50%;transform:translateX(-50%);z-index:29;width:min(680px,86vw);opacity:0;transition:opacity .8s ease;pointer-events:none}
+body.playing #timeline{opacity:1}
+#tlTrack{position:relative;height:3px;background:rgba(246,241,228,.18);border-radius:2px}
+#tlFill{position:absolute;left:0;top:0;bottom:0;width:0%;background:linear-gradient(90deg,var(--sepia),var(--water),var(--gold));border-radius:2px;transition:width 1.2s ease}
+.tl-mark{position:absolute;top:50%;width:7px;height:7px;border-radius:50%;background:#31404d;border:1px solid rgba(246,241,228,.4);transform:translate(-50%,-50%);transition:background .6s,box-shadow .6s}
+.tl-mark.lit{background:var(--gold);box-shadow:0 0 10px rgba(201,162,94,.8)}
+.tl-mark span{position:absolute;top:9px;left:50%;transform:translateX(-50%);font-size:10px;letter-spacing:.05em;color:rgba(246,241,228,.55);white-space:nowrap}
+
+/* ---------- 能力值面板 ---------- */
+#statsPanel{position:fixed;left:18px;top:50%;transform:translateY(-50%);z-index:28;width:216px;background:var(--ink-soft);
+  border:1px solid rgba(127,169,195,.35);border-top:3px solid var(--water);padding:16px 16px 12px;backdrop-filter:blur(8px);
+  opacity:0;transition:opacity .8s ease,transform .5s ease}
+body.playing #statsPanel{opacity:1}
+#statsPanel h3{font-family:var(--serif);font-size:14px;letter-spacing:.35em;text-indent:.35em;color:var(--gold);text-align:center;margin-bottom:12px}
+.stat{margin-bottom:9px}
+.stat .row{display:flex;justify-content:space-between;font-size:11.5px;letter-spacing:.1em;margin-bottom:3px}
+.stat .val{color:var(--mist);font-variant-numeric:tabular-nums}
+.stat .bar{height:5px;background:rgba(246,241,228,.12);border-radius:3px;overflow:hidden}
+.stat .fill{height:100%;width:0%;border-radius:3px;background:linear-gradient(90deg,var(--water),var(--mist));transition:width 1s cubic-bezier(.2,.8,.2,1)}
+.stat.maxed .fill{background:linear-gradient(90deg,var(--gold),#e9d9ae)}
+.stat.maxed .val{color:var(--gold)}
+#chipZone{margin-top:10px;display:flex;flex-direction:column;gap:5px;min-height:0}
+.chip{font-size:11px;letter-spacing:.08em;padding:5px 9px;border-left:2px solid var(--water);background:rgba(94,147,184,.16);color:#d9ecf5;
+  opacity:0;transform:translateX(-8px);animation:chipIn .5s ease forwards}
+.chip.gold{border-left-color:var(--gold);background:rgba(201,162,94,.16);color:#efe2c2}
+.chip.gray{border-left-color:#7a8794;background:rgba(122,135,148,.16);color:#c4ccd3}
+@keyframes chipIn{to{opacity:1;transform:none}}
+#statsToggle{display:none}
+
+/* ---------- 下方標題與旁白 ---------- */
+#lowerThird{position:fixed;left:18px;bottom:150px;z-index:27;max-width:min(520px,80vw);pointer-events:none;opacity:0;transform:translateY(14px);transition:opacity .7s,transform .7s}
+#lowerThird.show{opacity:1;transform:none}
+#ltTag{display:inline-block;font-size:11px;letter-spacing:.4em;text-indent:.4em;color:var(--ink);background:linear-gradient(135deg,#d9c99a,var(--gold));padding:4px 12px;margin-bottom:6px}
+#ltTitle{font-family:var(--serif);font-size:clamp(22px,3.6vw,34px);font-weight:700;letter-spacing:.1em;color:var(--paper);text-shadow:0 2px 16px rgba(0,0,0,.6);
+  background:linear-gradient(90deg,rgba(23,34,46,.85),rgba(23,34,46,0));padding:6px 20px 6px 14px;border-left:3px solid var(--gold)}
+#ltSub{font-size:12.5px;letter-spacing:.2em;color:var(--mist);margin-top:6px;padding-left:16px;text-shadow:0 1px 8px rgba(0,0,0,.7)}
+
+#narrBox{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);z-index:31;width:min(760px,92vw);opacity:0;transition:opacity .6s;pointer-events:none}
+#narrBox.show{opacity:1;pointer-events:auto}
+#narrInner{background:linear-gradient(180deg,rgba(23,34,46,.9),rgba(15,23,31,.94));border:1px solid rgba(127,169,195,.3);border-bottom:3px solid var(--water);
+  padding:18px 24px 14px;backdrop-filter:blur(8px)}
+#narrText{font-family:var(--serif);font-size:clamp(15px,2.1vw,18px);line-height:1.95;letter-spacing:.06em;color:#f2ede0;min-height:58px}
+#narrText .hl{color:var(--gold)}
+#narrFoot{display:flex;justify-content:space-between;align-items:center;margin-top:10px}
+#narrStep{font-size:11px;letter-spacing:.25em;color:rgba(246,241,228,.4)}
+#nextBtn{font-family:var(--serif);font-size:14px;letter-spacing:.3em;text-indent:.3em;padding:9px 30px;color:var(--ink);
+  background:linear-gradient(135deg,#e6dcc0,#cfae6e);border:none;transition:transform .2s,box-shadow .2s}
+#nextBtn:hover{transform:translateY(-1px);box-shadow:0 4px 18px rgba(201,162,94,.4)}
+#nextBtn:disabled{opacity:.4;cursor:default}
+
+/* ---------- 事件印章 ---------- */
+#stamp{position:fixed;right:6vw;top:32vh;z-index:33;pointer-events:none;opacity:0;transform:rotate(-8deg) scale(1.6)}
+#stamp.show{animation:stampIn .7s cubic-bezier(.2,1.4,.4,1) forwards}
+@keyframes stampIn{0%{opacity:0;transform:rotate(-8deg) scale(1.8)}60%{opacity:1;transform:rotate(-8deg) scale(.96)}100%{opacity:1;transform:rotate(-8deg) scale(1)}}
+#stamp .box{border:3px solid rgba(94,147,184,.85);color:#bfe0f2;background:rgba(94,147,184,.14);padding:12px 20px;backdrop-filter:blur(3px);text-align:center}
+#stamp .y{font-family:var(--serif);font-size:26px;font-weight:700;letter-spacing:.1em}
+#stamp .t{font-family:var(--serif);font-size:15px;letter-spacing:.2em;margin-top:2px}
+#stamp.goldstamp .box{border-color:rgba(201,162,94,.9);color:#efe0bb;background:rgba(201,162,94,.14)}
+
+/* ---------- 稱號 ---------- */
+#titleTag{position:fixed;right:18px;bottom:26px;z-index:28;background:var(--ink-soft);border:1px solid rgba(201,162,94,.4);padding:8px 14px;
+  font-size:12px;letter-spacing:.2em;color:var(--gold);opacity:0;transition:opacity .8s;pointer-events:none;backdrop-filter:blur(6px)}
+body.playing #titleTag{opacity:1}
+#titleTag b{font-family:var(--serif);font-size:15px;letter-spacing:.25em;color:var(--paper);margin-left:8px}
+
+/* ---------- 抉擇 ---------- */
+#decisionOverlay{position:fixed;inset:0;z-index:40;display:none;align-items:center;justify-content:center;flex-direction:column;
+  background:radial-gradient(1000px 600px at 50% 40%, rgba(20,32,42,.55), rgba(10,16,22,.88));backdrop-filter:blur(3px);padding:20px}
+#decisionOverlay.show{display:flex;animation:fadeIn .6s ease}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+.dec-eyebrow{font-size:12px;letter-spacing:.5em;text-indent:.5em;color:var(--gold);margin-bottom:10px}
+.dec-q{font-family:var(--serif);font-size:clamp(20px,3.4vw,30px);letter-spacing:.08em;color:var(--paper);text-align:center;max-width:720px;line-height:1.7;margin-bottom:34px;text-shadow:0 2px 20px rgba(0,0,0,.6)}
+.dec-cards{display:flex;gap:22px;flex-wrap:wrap;justify-content:center}
+.dec-card{width:min(320px,84vw);background:linear-gradient(180deg,rgba(30,44,57,.95),rgba(20,31,41,.97));border:1px solid rgba(127,169,195,.35);
+  padding:26px 24px;text-align:center;transition:transform .25s,border-color .25s,box-shadow .25s;cursor:pointer}
+.dec-card:hover{transform:translateY(-6px);border-color:var(--gold);box-shadow:0 14px 40px rgba(0,0,0,.5),0 0 24px rgba(201,162,94,.18)}
+.dec-card .k{font-size:11px;letter-spacing:.4em;text-indent:.4em;color:var(--mist);margin-bottom:12px}
+.dec-card .txt{font-family:var(--serif);font-size:18px;line-height:1.8;letter-spacing:.06em;color:var(--paper)}
+
+/* ---------- 平行時空 ---------- */
+#parallelOverlay{position:fixed;inset:0;z-index:45;display:none;align-items:center;justify-content:center;flex-direction:column;text-align:center;
+  background:rgba(8,10,12,.78);padding:24px}
+#parallelOverlay.show{display:flex;animation:fadeIn 1s ease}
+.par-tag{font-size:12px;letter-spacing:.6em;text-indent:.6em;color:#9aa5ad;border:1px solid rgba(154,165,173,.4);padding:8px 18px;margin-bottom:24px}
+.par-title{font-family:var(--serif);font-size:clamp(24px,4vw,36px);letter-spacing:.15em;color:#cfd6db;margin-bottom:20px}
+.par-text{max-width:600px;font-family:var(--serif);font-size:16px;line-height:2.1;letter-spacing:.05em;color:#b7c0c7}
+#rewindBtn{margin-top:38px;font-family:var(--serif);font-size:16px;letter-spacing:.3em;text-indent:.3em;padding:14px 44px;
+  color:#0f171f;background:linear-gradient(135deg,#cfd8de,#8fa6b5);border:none;transition:transform .2s,box-shadow .2s}
+#rewindBtn:hover{transform:translateY(-2px);box-shadow:0 8px 30px rgba(143,166,181,.4)}
+
+/* ---------- 技能卡 ---------- */
+#skillOverlay{position:fixed;inset:0;z-index:42;display:none;align-items:center;justify-content:center;flex-direction:column;
+  background:rgba(10,16,22,.72);backdrop-filter:blur(3px);padding:20px}
+#skillOverlay.show{display:flex;animation:fadeIn .6s ease}
+.skill-head{font-family:var(--serif);font-size:clamp(20px,3vw,28px);letter-spacing:.2em;color:var(--gold);margin-bottom:28px}
+.skill-cards{display:flex;gap:16px;flex-wrap:wrap;justify-content:center;max-width:820px}
+.skill-card{width:170px;background:linear-gradient(160deg,#2b4256,#1c2c3a);border:1px solid rgba(201,162,94,.5);padding:22px 14px;text-align:center;
+  opacity:0;transform:translateY(20px) rotate(2deg)}
+.skill-card.in{animation:cardIn .6s cubic-bezier(.2,1.2,.4,1) forwards}
+@keyframes cardIn{to{opacity:1;transform:none}}
+.skill-card .icon{width:52px;height:52px;margin:0 auto 12px;border-radius:50%;border:1px solid rgba(127,169,195,.5)}
+.skill-card .nm{font-family:var(--serif);font-size:17px;letter-spacing:.15em;color:var(--paper)}
+.skill-card .ds{font-size:11px;line-height:1.8;color:rgba(246,241,228,.6);margin-top:8px}
+#skillBtn{margin-top:32px}
+
+/* ---------- 測驗 ---------- */
+#quizOverlay{position:fixed;inset:0;z-index:48;display:none;background:linear-gradient(180deg,#121d26,#0d151c);overflow-y:auto;padding:60px 18px 80px}
+#quizOverlay.show{display:block;animation:fadeIn .6s ease}
+.quiz-wrap{max-width:720px;margin:0 auto}
+.quiz-head{text-align:center;margin-bottom:34px}
+.quiz-eyebrow{font-size:12px;letter-spacing:.5em;text-indent:.5em;color:var(--gold)}
+.quiz-title{font-family:var(--serif);font-size:clamp(24px,4vw,34px);letter-spacing:.15em;color:var(--paper);margin-top:10px}
+.quiz-rule{font-size:13px;color:var(--mist);margin-top:10px;letter-spacing:.1em}
+.q-item{background:rgba(30,44,57,.6);border:1px solid rgba(127,169,195,.25);border-left:3px solid var(--water);padding:18px 20px;margin-bottom:16px}
+.q-item .qt{font-family:var(--serif);font-size:16.5px;line-height:1.8;letter-spacing:.04em;margin-bottom:12px}
+.q-item .qt .no{color:var(--gold);margin-right:8px}
+.q-opts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.q-opt{border:1px solid rgba(246,241,228,.2);padding:10px 12px;font-size:14px;line-height:1.6;cursor:pointer;transition:border-color .2s,background .2s;color:rgba(246,241,228,.85)}
+.q-opt:hover{border-color:var(--mist)}
+.q-opt.sel{border-color:var(--gold);background:rgba(201,162,94,.16);color:#f2e7c9}
+.q-opt.right{border-color:#7fb58a;background:rgba(110,160,120,.2)}
+.q-opt.wrong{border-color:var(--danger);background:rgba(143,90,82,.2)}
+.quiz-foot{text-align:center;margin-top:26px}
+#quizResult{text-align:center;margin-top:26px;display:none}
+#quizScore{font-family:var(--serif);font-size:46px;font-weight:700;color:var(--gold)}
+#quizVerdict{font-family:var(--serif);font-size:20px;letter-spacing:.2em;margin-top:8px}
+#quizMsg{font-size:13.5px;line-height:2;color:var(--mist);margin-top:12px}
+
+/* ---------- 終幕 ---------- */
+#finaleOverlay{position:fixed;inset:0;z-index:50;display:none;align-items:center;justify-content:center;flex-direction:column;text-align:center;
+  background:radial-gradient(1200px 800px at 50% 30%, rgba(94,147,184,.18), transparent 60%), rgba(10,16,22,.6);padding:24px;backdrop-filter:blur(2px)}
+#finaleOverlay.show{display:flex;animation:fadeIn 1.4s ease}
+.fin-eyebrow{font-size:12px;letter-spacing:.6em;text-indent:.6em;color:var(--gold);margin-bottom:18px}
+.fin-title{font-family:var(--serif);font-size:clamp(28px,5vw,46px);letter-spacing:.2em;color:var(--paper);text-shadow:0 4px 30px rgba(94,147,184,.4)}
+.fin-text{max-width:620px;font-family:var(--serif);font-size:15.5px;line-height:2.2;letter-spacing:.05em;color:rgba(246,241,228,.85);margin-top:22px}
+.fin-btns{display:flex;gap:14px;margin-top:36px;flex-wrap:wrap;justify-content:center}
+.fin-btn{font-family:var(--serif);font-size:15px;letter-spacing:.25em;text-indent:.25em;padding:13px 36px;border:1px solid rgba(201,162,94,.6);
+  background:transparent;color:var(--gold);transition:background .25s,color .25s}
+.fin-btn:hover{background:rgba(201,162,94,.16)}
+.fin-btn.primary{background:linear-gradient(135deg,#e6dcc0,#cfae6e);color:var(--ink);border:none}
+
+/* ---------- 自由視角提示 ---------- */
+#freeHint{position:fixed;top:120px;right:18px;z-index:26;background:var(--ink-soft);border:1px solid rgba(127,169,195,.4);padding:10px 14px;
+  font-size:11.5px;letter-spacing:.12em;line-height:1.9;color:var(--mist);display:none;backdrop-filter:blur(6px)}
+#freeHint.show{display:block}
+
+.sepia-veil{position:fixed;inset:0;z-index:20;pointer-events:none;background:radial-gradient(1000px 700px at 50% 45%, rgba(140,106,78,.14), rgba(90,66,46,.24));opacity:0;transition:opacity 2s ease}
+.sepia-veil.on{opacity:1}
+#vignette{position:fixed;inset:0;z-index:19;pointer-events:none;background:radial-gradient(120% 90% at 50% 45%, transparent 55%, rgba(8,12,16,.5) 100%)}
+
+@media (max-width:760px){
+  #statsPanel{left:10px;top:auto;bottom:118px;transform:none;width:190px;padding:12px;max-height:38vh;overflow-y:auto;display:none}
+  #statsPanel.open{display:block}
+  #statsToggle{display:inline-block}
+  #lowerThird{bottom:210px;left:10px}
+  #narrBox{bottom:12px}
+  .q-opts{grid-template-columns:1fr}
+  #stamp{right:4vw;top:24vh}
+  #titleTag{display:none}
+  #timeline .tl-mark span{display:none}
+}
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<div id="vignette"></div>
+<div class="sepia-veil" id="sepiaVeil"></div>
+
+<!-- 開場 -->
+<div id="introScreen">
+  <div class="intro-eyebrow">藝術人生・特別企劃</div>
+  <h1 class="intro-title">風城的水彩人生</h1>
+  <div class="intro-sub">臺灣水彩畫家　李澤藩　1907 — 1989</div>
+  <div class="intro-line"></div>
+  <p class="intro-desc">以可自由移動鏡頭的 3D 立體生命地圖,走進李澤藩從新竹出生、遇見石川欽一郎、發展水洗與重疊色層技法,到成為臺灣美術教育重要推手的一生。旅程中將出現五個重大抉擇——選錯,會進入灰階的平行時空;唯有回歸真實歷史,才能走完這條溫厚而深遠的水彩之路。</p>
+  <button id="startBtn">開始播放</button>
+  <div class="intro-hint">建議使用電腦瀏覽器觀看　·　旅程結束後有五題通關測驗</div>
+</div>
+
+<!-- 頂部 -->
+<div id="topBar">
+  <div class="bug"><span class="dot"></span><span class="t1">特別節目</span><span class="t2">李澤藩的一生</span></div>
+  <div id="yearBox"><div id="yearNum">1907</div><div id="yearEra">日治時期・新竹</div></div>
+  <div class="top-right">
+    <button class="chrome-btn" id="statsToggle">能力值</button>
+    <button class="chrome-btn" id="freeBtn">自由視角</button>
+  </div>
+</div>
+<div id="timeline"><div id="tlTrack"><div id="tlFill"></div></div></div>
+
+<div id="freeHint">滑鼠拖曳:旋轉鏡頭<br>滾輪 / 雙指:縮放<br>再按一次「自由視角」返回運鏡</div>
+
+<!-- 能力值 -->
+<div id="statsPanel">
+  <h3>能力值面板</h3>
+  <div id="statList"></div>
+  <div id="chipZone"></div>
+</div>
+
+<!-- 下方標題 -->
+<div id="lowerThird">
+  <span id="ltTag">序章</span>
+  <div id="ltTitle">新竹:風城起點</div>
+  <div id="ltSub">日治時期・風從海口吹進城裡</div>
+</div>
+
+<!-- 旁白 -->
+<div id="narrBox"><div id="narrInner">
+  <div id="narrText"></div>
+  <div id="narrFoot"><span id="narrStep"></span><button id="nextBtn">繼　續</button></div>
+</div></div>
+
+<!-- 印章 -->
+<div id="stamp"><div class="box"><div class="y" id="stampYear"></div><div class="t" id="stampText"></div></div></div>
+
+<!-- 稱號 -->
+<div id="titleTag">主角稱號<b id="roleTitle">新竹之子</b></div>
+
+<!-- 抉擇 -->
+<div id="decisionOverlay">
+  <div class="dec-eyebrow" id="decEyebrow">重大抉擇・一</div>
+  <div class="dec-q" id="decQ"></div>
+  <div class="dec-cards">
+    <div class="dec-card" id="decA"><div class="k">選項一</div><div class="txt" id="decAText"></div></div>
+    <div class="dec-card" id="decB"><div class="k">選項二</div><div class="txt" id="decBText"></div></div>
+  </div>
+</div>
+
+<!-- 平行時空 -->
+<div id="parallelOverlay">
+  <div class="par-tag">平行歷史分歧點</div>
+  <div class="par-title">灰階的平行時空</div>
+  <p class="par-text" id="parText"></p>
+  <button id="rewindBtn">時光倒流,回歸真實歷史</button>
+</div>
+
+<!-- 技能卡 -->
+<div id="skillOverlay">
+  <div class="skill-head">風格成形・獲得技能</div>
+  <div class="skill-cards" id="skillCards"></div>
+  <button class="fin-btn primary" id="skillBtn" style="margin-top:32px">收下技能,繼續前行</button>
+</div>
+
+<!-- 測驗 -->
+<div id="quizOverlay"><div class="quiz-wrap">
+  <div class="quiz-head">
+    <div class="quiz-eyebrow">通關測驗</div>
+    <div class="quiz-title">李澤藩的生平與藝術</div>
+    <div class="quiz-rule">共五題,每題 20 分。必須答對三題、拿到 60 分以上,才算順利過關。</div>
+  </div>
+  <div id="quizList"></div>
+  <div class="quiz-foot"><button class="fin-btn primary" id="quizSubmit">交卷</button></div>
+  <div id="quizResult">
+    <div id="quizScore">0</div>
+    <div id="quizVerdict"></div>
+    <p id="quizMsg"></p>
+    <div class="fin-btns" id="quizBtns"></div>
+  </div>
+</div></div>
+
+<!-- 終幕 -->
+<div id="finaleOverlay">
+  <div class="fin-eyebrow">終幕</div>
+  <div class="fin-title">一張被時間染亮的畫紙</div>
+  <p class="fin-text" id="finText"></p>
+  <div class="fin-btns">
+    <button class="fin-btn" id="exploreBtn">自由視角・漫遊生命地圖</button>
+    <button class="fin-btn primary" id="replayBtn">重看這一生</button>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+
+/* =========================================================
+   風城的水彩人生 — 李澤藩 3D 生命地圖
+   資料層:能力值、地點、章節、抉擇、測驗
+========================================================= */
+const $=id=>document.getElementById(id);
+
+const STATS=[
+ {k:'belief', n:'藝術信念', v:8},
+ {k:'land',   n:'土地情感', v:14},
+ {k:'observe',n:'水彩觀察力', v:5},
+ {k:'exp',    n:'創作實驗', v:0},
+ {k:'edu',    n:'教育影響力', v:0},
+ {k:'memory', n:'地方記憶', v:10},
+ {k:'culture',n:'文化傳承力', v:0},
+];
+
+const NODES={
+ hsinchu:  {x:0,   z:26,  label:'新竹・風城'},
+ childhood:{x:-16, z:36,  label:'新竹第一公學校'},
+ taipei:   {x:14,  z:-64, label:'臺北師範學校'},
+ maze:     {x:-18, z:-48, label:'寫生訓練迷宮'},
+ classroom:{x:-8,  z:42,  label:'返鄉任教・教室'},
+ expo:     {x:30,  z:8,   label:'台展・展覽關卡'},
+ society:  {x:22,  z:38,  label:'新竹美術研究會'},
+ style:    {x:-36, z:6,   label:'風格養成核心區'},
+ edu:      {x:2,   z:-16, label:'美術教育・師範與藝專'},
+ studio:   {x:-8,  z:54,  label:'晚年畫室'},
+ museum:   {x:9,   z:58,  label:'李澤藩美術館'},
 };
 
-const STAGES = [
-  {
-    id: "intro",
-    title: "新竹：風城起點",
-    year: "1907 - 童年",
-    location: "新竹第一公學校",
-    bgPosition: "translate-x-[0%] translate-y-[0%] scale-100",
-    bgColor: "from-amber-900/40 to-slate-900",
-    description: "高空俯瞰日治時期的新竹城，風吹過街道、城隍廟、護城河、老屋屋瓦與遠方山線。地圖上標示「新竹：風城起點」。街景、樹影與人群逐漸轉化成透明水彩筆觸，色彩一層一層滲開，象徵他一生對家鄉土地的深情凝視。在樸實家庭中，種下了地方記憶的種子。",
-    choice: null,
-    gainedStats: {}
-  },
-  {
-    id: "taipei",
-    title: "藝術啟蒙走廊",
-    year: "1921 - 1926",
-    location: "臺北師範學校",
-    bgPosition: "translate-x-[-20%] translate-y-[20%] scale-110",
-    bgColor: "from-blue-900/40 to-slate-900",
-    description: "鏡頭推進「臺北師範學校」。素描紙、水彩盒、畫架浮現，這裡是一座「寫生訓練迷宮」。1924 年，參與臺灣水彩畫會。一束水藍色光線從美術教室射出，牆面浮現石川欽一郎的寫生作品，空氣變成可視化的色彩粒子。",
-    choice: {
-      prompt: "在師範學校的重大抉擇：",
-      good: "跟隨心中的光，認真走向藝術",
-      bad: "只把繪畫當成興趣，追求安穩",
-      badOutcome: "平行時空：你選擇了放棄持續創作。新竹的風景從此少了一位長期的凝視者，水彩畫具逐漸蒙上灰塵，臺灣美術史錯失了一道溫暖的光芒。",
-    },
-    gainedStats: { 藝術信念: 20, 水彩觀察力: 25 }
-  },
-  {
-    id: "return",
-    title: "返鄉與教學之城",
-    year: "1926 - 1930s",
-    location: "新竹第一公學校",
-    bgPosition: "translate-x-[10%] translate-y-[-10%] scale-125",
-    bgColor: "from-emerald-900/40 to-slate-900",
-    description: "金色路線從臺北返回新竹。教室、黑板與窗外風景同時出現，象徵他在日常教學與地方風景裡慢慢長出自己的藝術語言。〈夏の午後〉入選台展，一座座展場像關卡般浮現，但「材料限制」、「經濟現實」與「教師工作量」化作陣陣強風考驗著他。",
-    choice: {
-      prompt: "面對教學與創作的雙重壓力：",
-      good: "把教學、生活與創作融為一體",
-      bad: "把教師工作與創作徹底分開",
-      badOutcome: "平行時空：你將兩者割裂，創作變成沉重的負擔。教室的窗戶被關上，學生的圖畫紙上不再有新竹的山水，藝術與生活逐漸脫節。",
-    },
-    gainedStats: { 土地情感: 20, 地方記憶: 20 }
-  },
-  {
-    id: "group",
-    title: "地方藝術集結",
-    year: "1932",
-    location: "新竹美術研究會",
-    bgPosition: "translate-x-[-15%] translate-y-[-20%] scale-110",
-    bgColor: "from-indigo-900/40 to-slate-900",
-    description: "地圖標示「新竹美術研究會」。商工獎勵館、展覽牆、地方畫友出現，藝術家像星座一樣連線，新竹地方美術能量開始集結。個人畫架擴展成大型水彩廣場。",
-    choice: {
-      prompt: "面對藝術社群的發展：",
-      good: "連結同好，讓藝術在地方生根",
-      bad: "獨自畫畫，安靜完成個人作品",
-      badOutcome: "平行時空：你選擇了孤立。雖然留下了個人畫作，但新竹的藝術星空未能連線，地方美術能量消散在時代的風中。",
-    },
-    gainedStats: { 地方記憶: 25, 文化傳承力: 15 }
-  },
-  {
-    id: "style",
-    title: "風格養成核心區",
-    year: "1940s - 1960s",
-    location: "水彩紙纖維深處",
-    bgPosition: "translate-x-[20%] translate-y-[15%] scale-150",
-    bgColor: "from-purple-900/40 to-slate-900",
-    description: "鏡頭放大到水彩紙的纖維紋理，顏料先是透明滲入，再被水洗、擦拭、覆蓋、重疊。顏料像地層一樣堆疊，水痕像河流切開山谷，深色線條穩穩壓住畫面結構，形成「水洗技法」、「重疊色層」等獨特風格。",
-    choice: {
-      prompt: "面對水彩媒材的限制：",
-      good: "在限制中反覆實驗，發展自己的水彩方法",
-      bad: "遵循清淡透明的水彩傳統，不再突破",
-      badOutcome: "平行時空：你停留在傳統技法中。畫面上少了厚實的色層與水洗的痕跡，無法展現出臺灣風景特有的濕潤與深邃，個人風格停滯。",
-    },
-    gainedStats: { 創作實驗: 45, 水彩觀察力: 25 }
-  },
-  {
-    id: "education",
-    title: "春風化雨教學關卡",
-    year: "1945 - 1970s",
-    location: "臺灣美術教育現場",
-    bgPosition: "translate-x-[0%] translate-y-[10%] scale-100",
-    bgColor: "from-orange-900/40 to-slate-900",
-    description: "時代轉換。地圖亮起新竹師範、臺灣師範大學、國立藝專。黑板上的線條變成山脈，學生的調色盤變成天空，寫生課的隊伍像一條溫柔的河流走向戶外。角色稱號從「水彩畫家」轉化為「李老師」。",
-    choice: {
-      prompt: "面對未來的影響力：",
-      good: "成為讓更多人會看、會畫、會感受生活的老師",
-      bad: "只追求畫家名聲，不再投入美術教育",
-      badOutcome: "平行時空：你選擇了名利。許多學生少了一位願意引導他們看見生活之美的老師，美感教育的種子未能在臺灣各地生根發芽。",
-    },
-    gainedStats: { 教育影響力: 45, 文化傳承力: 35 }
-  },
-  {
-    id: "legacy",
-    title: "微光成為河流",
-    year: "1983 - 1994",
-    location: "李澤藩美術館 (故居)",
-    bgPosition: "translate-x-[0%] translate-y-[0%] scale-100",
-    bgColor: "from-yellow-900/40 to-slate-900",
-    description: "1983 年獲選十位臺灣前輩畫家。巨大的水彩榮耀印章亮起，新竹老街、孔子廟、山林水氣溫柔閃耀。1989 年，畫室燈光漸暗，但作品化為透明水彩光暈繼續擴散。故居門口亮起溫暖燈光，彷彿走進一座保存風城記憶的水彩時間屋。",
-    choice: null,
-    gainedStats: { 藝術信念: 35, 土地情感: 25, 文化傳承力: 50, 地方記憶: 20, 教育影響力: 20, 創作實驗: 20, 水彩觀察力: 20 }
-  }
+const DECISIONS={
+ d1:{eyebrow:'重大抉擇・一',
+   q:'美術教室裡,一束水藍色的光射了出來。面對心中被點亮的藝術之光,他該怎麼走?',
+   a:'只把繪畫當成興趣,安穩教書就好', b:'跟隨心中的光,認真走向藝術', correct:'b',
+   wrong:'在這條平行時空裡,他成了一位安穩的教師,畫筆漸漸擱下。新竹的街道、山線與日常光影,從此少了一位長期凝視的人;許多後來的水彩風景,永遠不會被畫出來。',
+   after:'後續影響:遇見石川欽一郎,讓水彩寫生成為一生的方向。水溝冒出的煙、牆邊的光影、街角的空氣,都變成看得見的色彩粒子。'},
+ d2:{eyebrow:'重大抉擇・二',
+   q:'回到新竹任教之後,教學與創作,該如何安放?',
+   a:'把教師工作與創作分開,互不干擾', b:'把教學、生活與創作融為一體', correct:'b',
+   wrong:'在平行時空裡,教學與創作互相拉扯、彼此消耗。畫紙上的顏色越來越淡,課堂裡的風景也越來越遠——最後,兩邊都失去了光。',
+   after:'後續影響:教室的牆向外展開,變成新竹、桃園、苗栗的山水地圖;學生的筆記本化為一張張小畫紙,地方風景從窗外湧入課堂。創作,從此在土地上扎根。'},
+ d3:{eyebrow:'重大抉擇・三',
+   q:'一九三二年,地方畫友逐漸聚集。他該如何面對這股正在集結的能量?',
+   a:'獨自畫畫,安靜完成個人作品', b:'連結同好,讓藝術在地方生根', correct:'b',
+   wrong:'平行時空裡,他獨自完成了一些安靜的作品,但新竹的美術能量始終沒有集結。風景只是個人的記憶,沒能成為城市共同的文化記憶。',
+   after:'後續影響:新竹美術研究會成立。個人的畫架,擴展成大型的水彩廣場;畫紙從一張變成數十張,藝術家像星座一樣在地圖上連成線。'},
+ d4:{eyebrow:'重大抉擇・四',
+   q:'材料有限、空間有限、經濟現實、教師工作繁重——在這些限制之中,他的水彩該往哪裡走?',
+   a:'遵循清淡透明的水彩傳統', b:'在限制中反覆實驗,發展自己的水彩方法', correct:'b',
+   wrong:'平行時空裡,他停留在既有的成功與清淡的透明裡。水彩技法少了一條厚實發展的路徑;那些像地層一樣深邃的色層,從未在臺灣出現。',
+   after:'後續影響:顏料像地層一樣堆疊,水痕像河流切開山谷,深色線條穩穩壓住畫面結構——限制,被他鍛造成了風格。'},
+ d5:{eyebrow:'重大抉擇・五',
+   q:'戰後的舞台更寬了。接下來的人生,他要成為什麼樣的人?',
+   a:'全力追求畫家名聲', b:'成為讓更多人會看、會畫、會感受生活的老師', correct:'b',
+   wrong:'平行時空裡,他的名字掛在更多展覽的牆上,但教室裡的光熄了。許多學生,少了一位願意引導他們看見生活之美的老師;美,也就停在畫框裡,沒有走進更多人的生活。',
+   after:'後續影響:主角稱號從「水彩畫家」轉化為「李老師」。教室裡的光束,延伸到一代又一代學生身上;學生的作品,像小小星光散布在臺灣地圖。'},
+};
+
+const QUIZ=[
+ {q:'李澤藩出生並長年生活創作的城市是哪裡?',
+  o:['A. 嘉義','B. 臺南','C. 新竹','D. 淡水'], ans:2},
+ {q:'李澤藩在臺北師範學校時,受到哪位老師啟發而走上水彩藝術之路?',
+  o:['A. 石川欽一郎','B. 鹽月桃甫','C. 陳澄波','D. 黃君璧'], ans:0},
+ {q:'李澤藩最具代表性的創作媒材與風格特色是什麼?',
+  o:['A. 膠彩與金箔裝飾','B. 水彩寫生、水洗與重疊色層','C. 木雕與宗教造像','D. 攝影與拼貼'], ans:1},
+ {q:'李澤藩長年投入哪一項工作,使他的影響力不只停留在個人創作?',
+  o:['A. 軍事訓練','B. 美術教育','C. 商業設計','D. 建築工程'], ans:1},
+ {q:'李澤藩的生命地圖最適合用哪一種核心意象來表現?',
+  o:['A. 火山爆發般的激烈革命','B. 水彩一層層滲色、洗鍊、沉澱的風城記憶','C. 沙漠冒險與黃金尋寶','D. 太空戰爭與星際征服'], ans:1},
 ];
 
-const QUIZ_QUESTIONS = [
-  {
-    question: "李澤藩出生並長年生活創作的城市是哪裡？",
-    options: ["嘉義", "臺南", "新竹", "淡水"],
-    correct: 2
-  },
-  {
-    question: "李澤藩在臺北師範學校時，受到哪位老師啟發而走上水彩藝術之路？",
-    options: ["石川欽一郎", "鹽月桃甫", "陳澄波", "黃君璧"],
-    correct: 0
-  },
-  {
-    question: "李澤藩最具代表性的創作媒材與風格特色是什麼？",
-    options: ["膠彩與金箔裝飾", "水彩寫生、水洗與重疊色層", "木雕與宗教造像", "攝影與拼貼"],
-    correct: 1
-  },
-  {
-    question: "李澤藩長年投入哪一項工作，使他的影響力不只停留在個人創作？",
-    options: ["軍事訓練", "美術教育", "商業設計", "建築工程"],
-    correct: 1
-  },
-  {
-    question: "李澤藩的生命地圖最適合用哪一種核心意象來表現？",
-    options: ["火山爆發般的激烈革命", "水彩一層層滲色、洗鍊、沉澱的風城記憶", "沙漠冒險與黃金尋寶", "太空戰爭與星際征服"],
-    correct: 1
-  }
+const SKILLS=[
+ {n:'水洗技法', d:'以水反覆洗擦畫面,讓顏色沉入紙的纖維,形成溫潤的底層。', c:'#7FA9C3'},
+ {n:'重疊色層', d:'一層乾了再上一層,色彩像地層般堆疊,深邃而厚實。', c:'#26435C'},
+ {n:'不透明水彩', d:'在透明傳統之外,以不透明的厚彩壓住畫面重量。', c:'#8C6A4E'},
+ {n:'堅實筆調', d:'深色線條穩穩撐起結構,讓風景在紙上站得住。', c:'#75866B'},
 ];
 
-export default function App() {
-  const [stageIndex, setStageIndex] = useState(0);
-  const [stats, setStats] = useState(INITIAL_STATS);
-  const [isParallel, setIsParallel] = useState(false);
-  const [showQuiz, setShowQuiz] = useState(false);
-  const [quizAnswers, setQuizAnswers] = useState(Array(5).fill(null));
-  const [quizSubmitted, setQuizSubmitted] = useState(false);
-  const [showEnding, setShowEnding] = useState(false);
-  
-  const currentStage = STAGES[stageIndex];
-  
-  // -- Handlers --
-  const handleChoice = (isGood) => {
-    if (isGood) {
-      // 增加能力值
-      const newStats = { ...stats };
-      for (const [key, value] of Object.entries(currentStage.gainedStats)) {
-        newStats[key] = Math.min(100, (newStats[key] || 0) + value);
-      }
-      setStats(newStats);
-      nextStage();
-    } else {
-      setIsParallel(true);
-    }
-  };
+/* 章節腳本 */
+const STAGES=[
+ {year:'1907', era:'日治時期・新竹', tag:'序章', title:'新竹:風城起點', sub:'風從海口吹進城裡',
+  cam:{p:[0,95,118], l:[0,0,20]}, tl:0, role:'新竹之子',
+  lines:['風從海口吹進城裡,掠過<span class="hl">城隍廟</span>的屋脊、護城河的水面,與一排排老屋屋瓦。',
+    '一九〇七年,<span class="hl">李澤藩</span>在新竹出生。這座風的城市,將成為他一生凝視、描繪與教學的起點。',
+    '街景、樹影與巷弄,彷彿都在等待某一天,被一層層透明的水彩重新喚醒。'],
+  enter(){ FX.bloom(NODES.hsinchu,0x7FA9C3,16); FX.label('hsinchu'); },
+  stats:{land:6,memory:6}, chips:[['土地情感萌芽','']]},
 
-  const nextStage = () => {
-    if (stageIndex < STAGES.length - 1) {
-      setStageIndex(prev => prev + 1);
-      // 若是最後一個敘事階段，直接滿格
-      if (stageIndex === STAGES.length - 2) {
-          const maxStats = {};
-          Object.keys(stats).forEach(k => maxStats[k] = 100);
-          setStats(maxStats);
-      }
-    } else {
-      setShowQuiz(true);
-    }
-  };
+ {year:'1913', era:'童年・地方記憶的種子', tag:'第一章', title:'新竹第一公學校', sub:'樸實家庭・微亮窗光・翻動的課本',
+  cam:{p:[-32,20,64], l:[-16,2,36]}, tl:.07, role:'安靜的孩子',
+  lines:['淡褐色的老照片裡,是樸實的家庭、微亮的窗光、翻動的課本,還有遠方沙沙的風聲。',
+    '在<span class="hl">新竹第一公學校</span>裡,他安靜地累積著對土地與日常的感受力——那是生命最初的、不喧嘩的力量。'],
+  enter(){ FX.sepia(true); FX.path('hsinchu','childhood',0x8C6A4E); FX.bloom(NODES.childhood,0x8C6A4E,9); FX.label('childhood'); },
+  exit(){ FX.sepia(false); },
+  stats:{observe:5,memory:8}, chips:[['地方記憶的種子','']]},
 
-  const handleRewind = () => {
-    setIsParallel(false);
-  };
+ {year:'1921', era:'求學・藝術啟蒙走廊', tag:'第二章', title:'臺北師範學校', sub:'一條穩定的教師之路,與一道意外的光',
+  cam:{p:[30,26,-34], l:[14,3,-64]}, tl:.16, role:'師範生',
+  lines:['金色的路線向北延伸。素描紙、水彩盒、畫架與運動場跑道,在<span class="hl">師範學校</span>的校門後一一浮現。',
+    '他原本選擇的,是一條穩定的教師之路——直到,他在美術教室裡遇見了改變一生的<span class="hl">光</span>。'],
+  enter(){ FX.path('childhood','taipei',0xC9A25E); FX.bloom(NODES.taipei,0xC9A25E,10); FX.label('taipei'); },
+  decision:'d1',
+  afterFx(){ FX.beam(NODES.taipei,0x9fd2ee,26); FX.burst(NODES.taipei,0x7FA9C3,180); },
+  stats:{belief:15,observe:8}, chips:[['藝術信念覺醒',''],['遇見石川欽一郎','gold']]},
 
-  const handleQuizSelect = (qIndex, optIndex) => {
-    if (quizSubmitted) return;
-    const newAnswers = [...quizAnswers];
-    newAnswers[qIndex] = optIndex;
-    setQuizAnswers(newAnswers);
-  };
+ {year:'1924', era:'寫生・觀察的鍛鍊', tag:'第三章', title:'寫生訓練迷宮', sub:'相思樹・郊外小徑・畫箱・裱紙・陽傘與水壺',
+  cam:{p:[-36,20,-22], l:[-18,2,-48]}, tl:.24, role:'寫生青年',
+  lines:['<span class="hl">石川欽一郎</span>的寫生作品在牆面亮起。水溝冒出的煙、牆邊的光影、街角的空氣,第一次變成看得見的色彩粒子。',
+    '相思樹、郊外小徑、畫箱、裱紙、陽傘與水壺——他跟著老師穿梭城市與郊野,學習觀察光線、空氣、濕度,與物象背後的生命。',
+    '一九二四年,他參與<span class="hl">臺灣水彩畫會</span>。水彩,像河流一樣流進他的生命地圖。'],
+  enter(){ FX.path('taipei','maze',0x7FA9C3); FX.bloom(NODES.maze,0x5E93B8,11); FX.label('maze');
+    FX.burst(NODES.maze,0x9fd2ee,140); FX.stamp('1924','參與臺灣水彩畫會',false); },
+  stats:{observe:15,belief:8,land:5},
+  chips:[['觀察力提升','' ],['水彩敏感度提升',''],['寫生經驗提升',''],['生活感受力提升',''],['藝術信念緩慢成長','']]},
 
-  const submitQuiz = () => {
-    setQuizSubmitted(true);
-  };
+ {year:'1926', era:'返鄉・教學之城', tag:'第四章', title:'新竹:返鄉與教學之城', sub:'新竹第一公學校・教師生涯起點',
+  cam:{p:[-24,18,70], l:[-8,3,42]}, tl:.31, role:'公學校教師',
+  lines:['畢業後,金色的路線從臺北緩緩折返新竹。教室、黑板、粉筆、學生課桌與窗外的風景,同時出現。',
+    '他沒有離開生活去追求藝術;他選擇回到日常裡,讓藝術從<span class="hl">土地</span>上慢慢長出來。'],
+  enter(){ FX.path('maze','classroom',0xC9A25E); FX.bloom(NODES.classroom,0xC9A25E,10); FX.label('classroom'); },
+  decision:'d2',
+  afterFx(){ FX.bloom({x:-20,z:20},0x75866B,8); FX.bloom({x:4,z:12},0x7FA9C3,8); FX.bloom({x:-30,z:34},0x8C6A4E,7); FX.burst(NODES.classroom,0xbfe0c8,120); },
+  stats:{land:10,memory:10,belief:5}, chips:[['教學與創作融為一體','gold']]},
 
-  const getQuizScore = () => {
-    return quizAnswers.reduce((score, ans, idx) => {
-      return score + (ans === QUIZ_QUESTIONS[idx].correct ? 20 : 0);
-    }, 0);
-  };
+ {year:'1928', era:'展覽關卡・風城強風', tag:'第五章', title:'〈夏の午後〉入選台展', sub:'台展・府展・全省美展・台陽美展',
+  cam:{p:[46,16,34], l:[30,4,8]}, tl:.38, role:'入選畫家',
+  lines:['二十二歲那年,<span class="hl">〈夏の午後〉</span>入選第二回台展。畫框亮起,展場的燈光第一次照在他的名字上。',
+    '台展、府展、全省美展、台陽美展——一座座展場像關卡,浮現在生命地圖上。',
+    '但風城的<span class="hl">強風</span>也吹了起來:材料限制、空間限制、經濟現實、教師工作量。風吹動畫紙,考驗他能不能把限制,變成風格。'],
+  enter(){ FX.path('classroom','expo',0xC9A25E); FX.expoLight(); FX.label('expo');
+    FX.stamp('1928','〈夏の午後〉入選台展第二回',true); setTimeout(()=>FX.wind(true),2500); },
+  exit(){ FX.wind(false); },
+  stats:{belief:10,observe:5,exp:5},
+  chips:[['展覽經驗提升',''],['水彩技法提升',''],['地方題材深化',''],['藝術自信提升',''],
+         ['壓力:材料限制','gray'],['壓力:空間限制','gray'],['壓力:經濟現實','gray'],['壓力:教師工作量','gray']]},
 
-  const retryQuiz = () => {
-    setQuizAnswers(Array(5).fill(null));
-    setQuizSubmitted(false);
-  };
+ {year:'1932', era:'集結・地方美術能量', tag:'第六章', title:'新竹美術研究會', sub:'商工獎勵館・展覽牆・地方畫友',
+  cam:{p:[38,18,60], l:[22,4,38]}, tl:.45, role:'地方畫會發起人',
+  lines:['<span class="hl">商工獎勵館</span>裡,展覽牆立起,地方畫友帶著畫具聚集,觀眾一個一個走了進來。',
+    '一位一位藝術家,像星星一樣,在地圖上亮起。'],
+  enter(){ FX.path('expo','society',0x7FA9C3); FX.bloom(NODES.society,0x5E93B8,11); FX.label('society'); },
+  decision:'d3',
+  afterFx(){ FX.constellation(); FX.bloom(NODES.society,0x9fc7de,18); },
+  stats:{culture:15,land:8}, chips:[['地方藝術能量集結','gold'],['城市共同記憶+1','']]},
 
-  // -- Render Helpers --
-  const renderStats = () => (
-    <div className="absolute top-4 right-4 w-64 bg-slate-900/80 backdrop-blur-md border border-slate-700 rounded-lg p-4 z-40 text-slate-200">
-      <h3 className="text-sm font-bold mb-3 flex items-center text-blue-300">
-        <Star className="w-4 h-4 mr-2" /> 能力值面板
-      </h3>
-      <div className="space-y-3">
-        {Object.entries(stats).map(([key, val]) => (
-          <div key={key} className="relative pt-1">
-            <div className="flex mb-1 items-center justify-between">
-              <div>
-                <span className="text-xs font-semibold inline-block text-slate-300">
-                  {key}
-                </span>
-              </div>
-              <div className="text-right">
-                <span className="text-xs font-semibold inline-block text-blue-400">
-                  {val}%
-                </span>
-              </div>
-            </div>
-            <div className="overflow-hidden h-1.5 mb-4 text-xs flex rounded bg-slate-700">
-              <div
-                style={{ width: `${val}%`, transition: 'width 1s ease-in-out' }}
-                className={`shadow-none flex flex-col text-center whitespace-nowrap text-white justify-center ${val >= 100 ? 'bg-yellow-400' : 'bg-blue-500'}`}
-              ></div>
-            </div>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
+ {year:'1930s', era:'實驗・水與色的地層', tag:'第七章', title:'風格養成核心區', sub:'滲入・水洗・擦拭・覆蓋・重疊',
+  cam:{p:[-50,13,28], l:[-36,2,6]}, tl:.52, role:'實驗中的畫家',
+  lines:['鏡頭貼近水彩紙的纖維。顏料先是透明地滲入,然後被<span class="hl">水洗</span>、擦拭、覆蓋,再一層一層地<span class="hl">重疊</span>。',
+    '在限制之中,他面對第四個抉擇——'],
+  enter(){ FX.path('society','style',0x8C6A4E); FX.styleZone(); FX.label('style'); },
+  decision:'d4', skills:true,
+  afterFx(){ FX.layered(); },
+  stats:{exp:25,observe:10,belief:5},
+  chips:[['創作實驗大幅提升','gold'],['水彩厚度提升',''],['風景記憶深化',''],['個人風格成形','gold']]},
 
-  const renderParallelUniverse = () => (
-    <div className="absolute inset-0 z-50 flex items-center justify-center p-4 animate-in fade-in duration-700">
-      <div className="absolute inset-0 bg-black/90 backdrop-grayscale" />
-      <div className="relative max-w-2xl bg-zinc-900 border border-zinc-700 rounded-xl p-8 text-center shadow-2xl">
-        <Wind className="w-16 h-16 text-zinc-500 mx-auto mb-4 animate-pulse" />
-        <h2 className="text-3xl font-bold text-zinc-300 mb-4 tracking-widest">平行時空分歧點</h2>
-        <p className="text-lg text-zinc-400 mb-8 leading-relaxed">
-          {currentStage.choice.badOutcome}
-        </p>
-        <button
-          onClick={handleRewind}
-          className="flex items-center justify-center w-full py-4 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 rounded-lg font-bold transition-all border border-zinc-600 hover:border-zinc-400"
-        >
-          <RefreshCw className="w-5 h-5 mr-2" />
-          時光倒流，回歸真實歷史
-        </button>
-      </div>
-    </div>
-  );
+ {year:'1945', era:'戰後・時代轉換', tag:'第八章', title:'一九四五:時代翻頁', sub:'新竹師範・臺灣師大・國立藝專・教師研習會',
+  cam:{p:[20,28,10], l:[2,4,-16]}, tl:.6, role:'水彩畫家',
+  lines:['一九四五年,時代翻頁。畫面的色調,變得複雜而開闊。',
+    '<span class="hl">新竹師範</span>、<span class="hl">臺灣師範大學</span>、<span class="hl">國立藝專</span>、全省教師研習會——新的地名,一一浮現在地圖上。'],
+  enter(){ FX.eraShift(); FX.path('style','edu',0x7FA9C3); FX.eduZone(); FX.label('edu'); },
+  decision:'d5',
+  afterFx(){ FX.roleChange('李老師'); FX.beams(); },
+  stats:{edu:25,culture:10}, chips:[['稱號:水彩畫家 → 李老師','gold']]},
 
-  const renderEnding = () => (
-    <div className="absolute inset-0 z-50 bg-slate-950 flex flex-col items-center justify-center p-8 animate-in fade-in duration-1000">
-      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,_var(--tw-gradient-stops))] from-blue-900/30 via-slate-900 to-black pointer-events-none" />
-      <div className="relative max-w-4xl text-center space-y-8">
-        <Palette className="w-20 h-20 text-yellow-500/80 mx-auto animate-pulse" />
-        <h1 className="text-4xl md:text-5xl font-bold text-transparent bg-clip-text bg-gradient-to-r from-blue-300 via-emerald-300 to-yellow-300 leading-tight">
-          微光也會成為文化的河流
-        </h1>
-        <div className="text-lg md:text-xl text-slate-300 leading-loose space-y-4 font-serif">
-          <p>
-            由高空俯瞰整張生命地圖，所有地點與年份化為一幅巨大的水彩臺灣。
-          </p>
-          <p>
-            李澤藩的一生，不是追逐驚天動地的傳奇，而是在日常裡反覆觀看、教學、實驗與沉澱。
-          </p>
-          <p>
-            他用水彩留下新竹的風、臺灣的山、生活的光，也用老師的身分，把美感種進一代又一代人的眼睛裡。
-          </p>
-          <p className="text-yellow-100/90 font-bold mt-8 text-2xl">
-            人的一生可以不喧嘩，但只要持續深耕，微光也會成為文化的河流。
-          </p>
-        </div>
-        <button
-          onClick={() => window.location.reload()}
-          className="mt-12 px-8 py-3 bg-white/10 hover:bg-white/20 text-white rounded-full transition-colors border border-white/20 backdrop-blur-sm"
-        >
-          重新體驗生命地圖
-        </button>
-      </div>
-    </div>
-  );
+ {year:'1950s–70s', era:'春風化雨・教學關卡', tag:'第九章', title:'春風化雨', sub:'黑板的線條變成山脈,調色盤變成天空',
+  cam:{p:[-18,32,12], l:[2,4,-16]}, tl:.7, role:'李老師',
+  lines:['黑板上的線條變成山脈,學生的調色盤變成天空;寫生課的隊伍,像一條溫柔的河流走向戶外。',
+    '他常謙稱自己不是畫家,而是<span class="hl">教育工作者</span>。但正因為他願意成為老師,藝術才不只停在畫框裡,而是走進更多人的眼睛與生活。'],
+  enter(){ FX.studentStars(); },
+  stats:{edu:15,culture:15,belief:5},
+  chips:[['美術教育影響力提升','gold'],['學生啟發值提升',''],['生活美感傳承提升',''],['個人名聲低調累積','gray']]},
 
-  const renderQuiz = () => {
-    const score = getQuizScore();
-    const passed = score >= 60;
+ {year:'1983', era:'沉澱・榮耀', tag:'第十章', title:'十位臺灣前輩畫家', sub:'成就,來自長年的沉澱',
+  cam:{p:[0,58,84], l:[0,0,28]}, tl:.8, role:'臺灣前輩畫家',
+  lines:['一九八三年,他獲選為<span class="hl">十位臺灣前輩畫家</span>之一。',
+    '沒有浮誇的金光。是新竹老街、孔廟、城鎮屋頂、山林與水氣,慢慢地、一盞一盞亮了起來——他的成就,來自長年的沉澱。'],
+  enter(){ FX.stamp('1983','獲選十位臺灣前輩畫家',true); FX.cityGlow(); },
+  stats:{belief:10,culture:10}, chips:[['文化影響力持續擴散','gold']]},
 
-    return (
-      <div className="absolute inset-0 z-40 bg-slate-900 overflow-y-auto pt-20 pb-10 px-4">
-        <div className="max-w-3xl mx-auto space-y-8">
-          <div className="text-center mb-12">
-            <h2 className="text-3xl font-bold text-white mb-2">藝術傳承測驗</h2>
-            <p className="text-blue-300">回顧李澤藩的生命歷程，通過考驗以解鎖最終地圖。</p>
-          </div>
+ {year:'1986', era:'晚年・安靜而堅定', tag:'第十一章', title:'安靜而堅定的畫室', sub:'畫紙巨大・畫具樸素・記憶仍在筆尖',
+  cam:{p:[-20,11,68], l:[-8,3,54]}, tl:.87, role:'李老師',
+  lines:['一九八六年,大病之後,他仍回到畫架前。畫紙巨大、畫具樸素、身體行動不便。',
+    '但記憶中的<span class="hl">新竹城</span>,仍在筆尖,一次又一次地重新站起來。'],
+  enter(){ FX.path('edu','studio',0xC9A25E); FX.studioWarm(); FX.label('studio'); },
+  stats:{belief:100,land:100,edu:100,exp:100,memory:100},
+  chips:[['藝術信念滿格','gold'],['土地情感滿格','gold'],['教育影響力滿格','gold'],['創作韌性滿格','gold']]},
 
-          <div className="space-y-8">
-            {QUIZ_QUESTIONS.map((q, qIndex) => (
-              <div key={qIndex} className="bg-slate-800/50 border border-slate-700 rounded-xl p-6">
-                <h3 className="text-xl text-slate-100 mb-4">{qIndex + 1}. {q.question}</h3>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  {q.options.map((opt, oIndex) => {
-                    const isSelected = quizAnswers[qIndex] === oIndex;
-                    let btnClass = "text-left p-4 rounded-lg border transition-all duration-300 ";
-                    
-                    if (!quizSubmitted) {
-                      btnClass += isSelected ? "bg-blue-600/50 border-blue-400 text-white" : "bg-slate-800/80 border-slate-600 text-slate-300 hover:border-blue-400/50 hover:bg-slate-700";
-                    } else {
-                      const isCorrect = q.correct === oIndex;
-                      if (isCorrect) {
-                        btnClass += "bg-emerald-600/50 border-emerald-400 text-white";
-                      } else if (isSelected && !isCorrect) {
-                        btnClass += "bg-red-600/50 border-red-400 text-white";
-                      } else {
-                        btnClass += "bg-slate-800/30 border-slate-700 text-slate-500 opacity-50";
-                      }
-                    }
+ {year:'1989', era:'終章・風,慢慢變柔', tag:'第十二章', title:'燈光漸暗,水彩仍在流動', sub:'不以悲傷渲染,只以水色告別',
+  cam:{p:[0,68,102], l:[0,0,30]}, tl:.93, role:'李老師',
+  lines:['畫室的燈光漸暗,窗外的風聲變柔;畫紙上的水彩,仍在靜靜地流動。',
+    '他的生命路線在地圖上緩緩收束;而他的作品,化成一層層透明的光暈,從武昌街、美術館、學校教室、山林,與學生的畫紙上,繼續往外擴散。'],
+  enter(){ FX.dimWorld(); FX.halo(NODES.studio); },
+  stats:{culture:100}, chips:[['文化傳承力滿格','gold']]},
 
-                    return (
-                      <button
-                        key={oIndex}
-                        onClick={() => handleQuizSelect(qIndex, oIndex)}
-                        disabled={quizSubmitted}
-                        className={btnClass}
-                      >
-                        <div className="flex justify-between items-center">
-                          <span>{opt}</span>
-                          {quizSubmitted && q.correct === oIndex && <CheckCircle className="w-5 h-5 text-emerald-400" />}
-                          {quizSubmitted && isSelected && q.correct !== oIndex && <XCircle className="w-5 h-5 text-red-400" />}
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            ))}
-          </div>
+ {year:'1994', era:'片尾彩蛋', tag:'彩蛋', title:'李澤藩美術館', sub:'一座保存風城記憶的水彩時間屋',
+  cam:{p:[22,12,72], l:[9,3,58]}, tl:.97, role:'風城的記憶',
+  lines:['一九九四年,武昌街的故居改建為<span class="hl">李澤藩美術館</span>。',
+    '舊家門口亮起溫暖的燈,像一座保存風城記憶的水彩時間屋,等著每一位走進來的人。'],
+  enter(){ FX.path('studio','museum',0xC9A25E); FX.museumLight(); FX.label('museum'); },
+  stats:{}, chips:[]},
 
-          {!quizSubmitted ? (
-            <button
-              onClick={submitQuiz}
-              disabled={quizAnswers.includes(null)}
-              className="w-full py-4 mt-8 bg-blue-600 hover:bg-blue-500 disabled:bg-slate-700 disabled:text-slate-500 text-white rounded-xl font-bold text-lg transition-all"
-            >
-              提交答案
-            </button>
-          ) : (
-            <div className={`mt-8 p-8 rounded-xl text-center border ${passed ? 'bg-emerald-900/30 border-emerald-500/50' : 'bg-red-900/30 border-red-500/50'}`}>
-              <h2 className="text-3xl font-bold text-white mb-2">測驗分數：{score} 分</h2>
-              <p className="text-lg text-slate-300 mb-6">
-                {passed ? "恭喜通過！你已深刻理解李澤藩的藝術精神。" : "分數未達 60 分，請重新回顧他的生命故事。"}
-              </p>
-              {passed ? (
-                <button
-                  onClick={() => setShowEnding(true)}
-                  className="px-8 py-3 bg-emerald-600 hover:bg-emerald-500 text-white rounded-full font-bold transition-all shadow-[0_0_20px_rgba(16,185,129,0.4)]"
-                >
-                  觀看結局
-                </button>
-              ) : (
-                <button
-                  onClick={retryQuiz}
-                  className="px-8 py-3 bg-red-600 hover:bg-red-500 text-white rounded-full font-bold transition-all"
-                >
-                  重新測驗
-                </button>
-              )}
-            </div>
-          )}
-        </div>
-      </div>
-    );
-  };
+ {year:'1907–1994', era:'結尾・高空俯瞰', tag:'結尾', title:'一幅巨大的水彩臺灣', sub:'被透明色層連接起來的一生',
+  cam:{p:[0,175,120], l:[0,0,0]}, tl:1, role:'微光成河',
+  lines:['所有的地點與年份,化為一幅巨大的水彩臺灣。街道、山林、學校、畫室與美術館,被透明的色層連接起來,像一張被時間慢慢染亮的畫紙。',
+    '李澤藩的一生,不是追逐驚天動地的傳奇,而是在日常裡反覆<span class="hl">觀看、教學、實驗與沉澱</span>。',
+    '他用水彩留下新竹的風、臺灣的山、生活的光;也用老師的身分,把美感種進一代又一代人的眼睛裡。',
+    '人的一生可以不喧嘩。但只要持續深耕,<span class="hl">微光也會成為文化的河流</span>。'],
+  enter(){ FX.finaleGlow(); },
+  quiz:true, stats:{}, chips:[]},
+];
 
-  if (showEnding) return renderEnding();
-  if (showQuiz) return renderQuiz();
+/* =========================================================
+   Three.js 場景
+========================================================= */
+let scene,camera,renderer,clock;
+const worldFx=[], tweens=[];
+const SKY=new THREE.Color('#dbe8ec'), SKY_POST=new THREE.Color('#e3e4d8'), SKY_DIM=new THREE.Color('#8fa0ab');
+let hemi,sun,fog;
 
-  return (
-    <div className="relative w-full h-screen overflow-hidden bg-slate-950 font-sans select-none">
-      
-      {/* 3D 背景運鏡模擬 (動態漸層與位置移動) */}
-      <div 
-        className={`absolute inset-[-50%] transition-all duration-[3000ms] ease-in-out bg-[radial-gradient(circle_at_center,_var(--tw-gradient-stops))] ${currentStage.bgColor} ${currentStage.bgPosition} opacity-60 mix-blend-screen blur-xl`}
-      />
-      <div className="absolute inset-0 bg-[url('https://www.transparenttextures.com/patterns/watercolor.png')] opacity-10 mix-blend-overlay pointer-events-none" />
+function initScene(){
+  scene=new THREE.Scene();
+  scene.background=SKY.clone();
+  fog=new THREE.Fog(SKY.clone(),190,430); scene.fog=fog;
+  camera=new THREE.PerspectiveCamera(48,innerWidth/innerHeight,.1,1200);
+  camera.position.set(0,270,290); camera.lookAt(0,0,0);
+  renderer=new THREE.WebGLRenderer({antialias:true});
+  renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+  renderer.setSize(innerWidth,innerHeight);
+  $('stage').appendChild(renderer.domElement);
+  clock=new THREE.Clock();
 
-      {/* 濾鏡效果：平行時空 */}
-      <div className={`absolute inset-0 transition-all duration-1000 pointer-events-none ${isParallel ? 'backdrop-grayscale bg-black/60 z-40' : 'bg-transparent z-0'}`} />
+  hemi=new THREE.HemisphereLight(0xeef6f8,0x8a7a63,.9); scene.add(hemi);
+  sun=new THREE.DirectionalLight(0xfff0d8,.95); sun.position.set(70,130,50); scene.add(sun);
 
-      {isParallel && renderParallelUniverse()}
-      
-      {!isParallel && renderStats()}
-
-      {/* 頂部導航列 / 時間軸 */}
-      <div className="absolute top-0 left-0 w-full p-6 flex justify-between items-start z-30 pointer-events-none">
-        <div className="flex flex-col text-white/90 drop-shadow-lg">
-          <div className="flex items-center space-x-2 text-sm font-semibold tracking-widest text-blue-200 mb-1">
-            <MapPin className="w-4 h-4" />
-            <span>{currentStage.location}</span>
-          </div>
-          <h1 className="text-3xl md:text-5xl font-bold tracking-wider">{currentStage.title}</h1>
-          <span className="text-xl md:text-2xl font-light text-slate-300 mt-2">{currentStage.year}</span>
-        </div>
-        
-        {/* 進度條 */}
-        <div className="hidden md:flex space-x-2">
-          {STAGES.map((s, idx) => (
-            <div 
-              key={idx} 
-              className={`h-2 rounded-full transition-all duration-500 ${idx === stageIndex ? 'w-12 bg-blue-400 shadow-[0_0_10px_rgba(96,165,250,0.8)]' : idx < stageIndex ? 'w-6 bg-blue-800' : 'w-6 bg-slate-800'}`}
-            />
-          ))}
-        </div>
-      </div>
-
-      {/* 中央敘事框 */}
-      {!isParallel && (
-        <div className="absolute bottom-10 left-1/2 -translate-x-1/2 w-full max-w-4xl px-4 z-30">
-          <div className="bg-slate-900/60 backdrop-blur-xl border border-slate-600/50 rounded-2xl p-6 md:p-8 shadow-2xl transition-all duration-500">
-            <p className="text-lg md:text-xl text-slate-200 leading-relaxed font-serif mb-8 text-justify">
-              {currentStage.description}
-            </p>
-
-            {currentStage.choice ? (
-              <div className="space-y-4">
-                <div className="text-sm text-blue-300 font-bold mb-2 flex items-center">
-                  <Camera className="w-4 h-4 mr-2" />
-                  {currentStage.choice.prompt}
-                </div>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <button
-                    onClick={() => handleChoice(true)}
-                    className="flex flex-col items-center justify-center p-4 bg-gradient-to-br from-blue-900/50 to-slate-800 hover:from-blue-700 hover:to-slate-700 border border-blue-500/30 hover:border-blue-400 rounded-xl transition-all text-white shadow-lg group"
-                  >
-                    <span className="text-lg font-bold">{currentStage.choice.good}</span>
-                  </button>
-                  <button
-                    onClick={() => handleChoice(false)}
-                    className="flex flex-col items-center justify-center p-4 bg-gradient-to-br from-slate-800 to-slate-900 hover:bg-slate-700 border border-slate-700 hover:border-slate-500 rounded-xl transition-all text-slate-400 hover:text-slate-200"
-                  >
-                    <span className="text-lg">{currentStage.choice.bad}</span>
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <div className="flex justify-end">
-                <button
-                  onClick={nextStage}
-                  className="flex items-center px-6 py-3 bg-blue-600/80 hover:bg-blue-500 text-white rounded-full font-bold transition-all shadow-[0_0_15px_rgba(37,99,235,0.4)] hover:shadow-[0_0_25px_rgba(59,130,246,0.6)]"
-                >
-                  繼續推進時間軸 <ChevronRight className="w-5 h-5 ml-2" />
-                </button>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-    </div>
-  );
+  buildGround(); buildMountains(); buildHsinchu(); buildSites(); buildTrees();
+  addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
+  animate();
 }
+
+/* ---- 材質工具 ---- */
+function paperTexture(){
+  const c=document.createElement('canvas');c.width=c.height=512;const g=c.getContext('2d');
+  g.fillStyle='#f4efe0';g.fillRect(0,0,512,512);
+  for(let i=0;i<9;i++){const x=Math.random()*512,y=Math.random()*512,r=60+Math.random()*140;
+    const gr=g.createRadialGradient(x,y,0,x,y,r);
+    const col=['rgba(140,106,78,.05)','rgba(127,169,195,.06)','rgba(117,134,107,.05)'][i%3];
+    gr.addColorStop(0,col);gr.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=gr;g.fillRect(0,0,512,512);}
+  for(let i=0;i<3200;i++){g.fillStyle=`rgba(${90+Math.random()*60|0},${80+Math.random()*50|0},${60+Math.random()*40|0},${Math.random()*.05})`;
+    g.fillRect(Math.random()*512,Math.random()*512,1.3,1.3);}
+  const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(6,6);return t;
+}
+function softCircle(){
+  const c=document.createElement('canvas');c.width=c.height=64;const g=c.getContext('2d');
+  const gr=g.createRadialGradient(32,32,0,32,32,32);
+  gr.addColorStop(0,'rgba(255,255,255,1)');gr.addColorStop(.5,'rgba(255,255,255,.5)');gr.addColorStop(1,'rgba(255,255,255,0)');
+  g.fillStyle=gr;g.fillRect(0,0,64,64);return new THREE.CanvasTexture(c);
+}
+const SOFT=()=>{ if(!SOFT.t)SOFT.t=softCircle(); return SOFT.t; };
+const lam=c=>new THREE.MeshLambertMaterial({color:c});
+
+function buildGround(){
+  const g=new THREE.Mesh(new THREE.PlaneGeometry(560,560),
+    new THREE.MeshLambertMaterial({map:paperTexture()}));
+  g.rotation.x=-Math.PI/2;scene.add(g);
+}
+function buildMountains(){
+  const grp=new THREE.Group();
+  for(let i=0;i<16;i++){
+    const h=16+Math.random()*26,r=18+Math.random()*22;
+    const m=new THREE.Mesh(new THREE.ConeGeometry(r,h,6),
+      lam(i%3?0x6f8270:0x51677a));
+    m.position.set(-200+i*27+Math.random()*10,h/2-1.5,-150-Math.random()*45);
+    m.rotation.y=Math.random()*Math.PI;grp.add(m);
+  }
+  for(let i=0;i<8;i++){
+    const h=10+Math.random()*16,r=14+Math.random()*14;
+    const m=new THREE.Mesh(new THREE.ConeGeometry(r,h,6),lam(0x7a8b6f));
+    m.position.set(120+Math.random()*70,h/2-1,-60+i*26);grp.add(m);
+  }
+  scene.add(grp);
+}
+function makeHouse(w,d,h,cWall,cRoof){
+  const g=new THREE.Group();
+  const b=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),lam(cWall));b.position.y=h/2;g.add(b);
+  const r=new THREE.Mesh(new THREE.ConeGeometry(Math.max(w,d)*.78,h*.62,4),lam(cRoof));
+  r.position.y=h+h*.31;r.rotation.y=Math.PI/4;g.add(r);return g;
+}
+function makeSchool(c){
+  const g=new THREE.Group();
+  g.add(Object.assign(new THREE.Mesh(new THREE.BoxGeometry(9,2.6,3.4),lam(c)),{position:new THREE.Vector3(0,1.3,0)}));
+  const roof=new THREE.Mesh(new THREE.BoxGeometry(9.6,.5,4),lam(0x51677a));roof.position.y=2.85;g.add(roof);
+  const p1=new THREE.Mesh(new THREE.BoxGeometry(.5,2.4,.5),lam(0x8C6A4E));p1.position.set(-1.4,1.2,3.2);
+  const p2=p1.clone();p2.position.x=1.4;
+  const lin=new THREE.Mesh(new THREE.BoxGeometry(3.6,.4,.6),lam(0x8C6A4E));lin.position.set(0,2.6,3.2);
+  g.add(p1,p2,lin);return g;
+}
+function makeTemple(){
+  const g=new THREE.Group();
+  const b=new THREE.Mesh(new THREE.BoxGeometry(5,2.2,4),lam(0xb8503f));b.position.y=1.1;g.add(b);
+  const r1=new THREE.Mesh(new THREE.ConeGeometry(4.4,1.6,4),lam(0x3f5a48));r1.position.y=3;r1.rotation.y=Math.PI/4;g.add(r1);
+  const b2=new THREE.Mesh(new THREE.BoxGeometry(3,1.4,2.4),lam(0xb8503f));b2.position.y=4.2;g.add(b2);
+  const r2=new THREE.Mesh(new THREE.ConeGeometry(2.8,1.4,4),lam(0x3f5a48));r2.position.y=5.6;r2.rotation.y=Math.PI/4;g.add(r2);
+  return g;
+}
+function buildHsinchu(){
+  const grp=new THREE.Group();const cx=NODES.hsinchu.x,cz=NODES.hsinchu.z;
+  const t=makeTemple();t.position.set(cx+1,0,cz-1);grp.add(t);
+  for(let i=0;i<26;i++){
+    const a=Math.random()*Math.PI*2,r=4+Math.random()*8.5;
+    const wall=[0xe7dfc9,0xdcd2b8,0xd9cbb0][i%3],roof=[0x6b5a48,0x51677a,0x7a6a55][i%3];
+    const h=makeHouse(1.6+Math.random(),1.6+Math.random(),1.1+Math.random()*.9,wall,roof);
+    h.position.set(cx+Math.cos(a)*r,0,cz+Math.sin(a)*r);h.rotation.y=Math.random()*Math.PI;grp.add(h);
+  }
+  const moat=new THREE.Mesh(new THREE.RingGeometry(11.5,13.2,48),
+    new THREE.MeshBasicMaterial({color:0x9dc4d4,transparent:true,opacity:.65,side:THREE.DoubleSide}));
+  moat.rotation.x=-Math.PI/2;moat.position.set(cx,.04,cz);grp.add(moat);
+  scene.add(grp);
+}
+const siteObjs={};
+function buildSites(){
+  const add=(key,obj)=>{obj.position.x=NODES[key].x;obj.position.z=NODES[key].z;scene.add(obj);siteObjs[key]=obj;};
+  add('childhood',makeSchool(0xe0d6bd));
+  add('taipei',(()=>{const g=makeSchool(0xdfe3e6);
+    const track=new THREE.Mesh(new THREE.RingGeometry(3,4.4,32),new THREE.MeshBasicMaterial({color:0xb87f5a,transparent:true,opacity:.55,side:THREE.DoubleSide}));
+    track.rotation.x=-Math.PI/2;track.position.set(7,.05,2);g.add(track);return g;})());
+  add('maze',(()=>{const g=new THREE.Group();
+    for(let i=0;i<10;i++){const w=new THREE.Mesh(new THREE.BoxGeometry(.5,1.2,3+Math.random()*3),lam(0xcfc6ac));
+      w.position.set(-5+Math.random()*10,.6,-5+Math.random()*10);w.rotation.y=Math.random()>.5?0:Math.PI/2;g.add(w);}return g;})());
+  add('classroom',makeSchool(0xe4d9be));
+  add('expo',(()=>{const g=new THREE.Group();
+    for(let i=0;i<4;i++){const f=new THREE.Group();
+      const fr=new THREE.Mesh(new THREE.BoxGeometry(3.2,4,.3),lam(0xC9A25E));
+      const canvasM=new THREE.Mesh(new THREE.PlaneGeometry(2.5,3.2),new THREE.MeshBasicMaterial({color:0x2c3e50}));
+      canvasM.position.z=.17;f.add(fr,canvasM);f.position.set(-6+i*4,2.2,(i%2?-1.5:1.5));
+      f.userData.canvas=canvasM;g.add(f);g.userData.frames=g.userData.frames||[];g.userData.frames.push(f);}
+    return g;})());
+  add('society',(()=>{const g=new THREE.Group();
+    const hall=makeHouse(6,4,2.6,0xd9d3c2,0x51677a);g.add(hall);
+    return g;})());
+  add('style',(()=>{const g=new THREE.Group();
+    const paper=new THREE.Mesh(new THREE.BoxGeometry(12,.4,9),lam(0xf6f1e4));paper.position.y=.2;g.add(paper);
+    g.userData.paper=paper;return g;})());
+  add('edu',(()=>{const g=new THREE.Group();
+    const names=[[-5,0],[0,-3],[5,1]];
+    names.forEach((p,i)=>{const s=makeSchool([0xdfe3e6,0xe4d9be,0xd9d3c2][i]);s.scale.setScalar(.85);s.position.set(p[0],0,p[1]);g.add(s);});
+    g.visible=false;return g;})());
+  add('studio',(()=>{const g=makeHouse(3,2.6,1.8,0xe0d6bd,0x6b5a48);
+    const win=new THREE.Mesh(new THREE.PlaneGeometry(.8,.7),new THREE.MeshBasicMaterial({color:0x554b3c}));
+    win.position.set(0,1,1.32);g.add(win);g.userData.win=win;return g;})());
+  add('museum',(()=>{const g=new THREE.Group();
+    const b=new THREE.Mesh(new THREE.BoxGeometry(4.6,2.4,3.4),lam(0xece7da));b.position.y=1.2;g.add(b);
+    const glass=new THREE.Mesh(new THREE.PlaneGeometry(3.6,1.8),new THREE.MeshBasicMaterial({color:0x6e8899}));
+    glass.position.set(0,1.2,1.72);g.add(glass);g.userData.glass=glass;
+    const door=new THREE.Mesh(new THREE.PlaneGeometry(.9,1.4),new THREE.MeshBasicMaterial({color:0x4a4033}));
+    door.position.set(0,0.7,1.73);g.add(door);g.userData.door=door;return g;})());
+}
+function buildTrees(){
+  const grp=new THREE.Group();
+  for(let i=0;i<70;i++){
+    const x=-130+Math.random()*260,z=-110+Math.random()*200;
+    let ok=true;for(const k in NODES){const n=NODES[k];if((x-n.x)**2+(z-n.z)**2<130){ok=false;break;}}
+    if(!ok)continue;
+    const t=new THREE.Group();
+    const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.12,.18,1,5),lam(0x6b5a48));trunk.position.y=.5;
+    const crown=new THREE.Mesh(new THREE.SphereGeometry(.7+Math.random()*.5,6,5),lam(Math.random()>.5?0x75866B:0x5f7a5e));
+    crown.position.y=1.4;crown.scale.y=.85;t.add(trunk,crown);
+    t.position.set(x,0,z);t.scale.setScalar(.8+Math.random()*.8);grp.add(t);
+  }
+  scene.add(grp);
+}
+
+/* ---- 文字標籤 ---- */
+function makeLabelSprite(text){
+  const c=document.createElement('canvas');c.width=512;c.height=120;const g=c.getContext('2d');
+  g.fillStyle='rgba(246,241,228,.88)';roundRect(g,6,14,500,92,10);g.fill();
+  g.strokeStyle='rgba(38,67,92,.7)';g.lineWidth=3;roundRect(g,6,14,500,92,10);g.stroke();
+  g.fillStyle='#26435C';g.font='700 44px "Noto Serif TC","Songti TC",serif';
+  g.textAlign='center';g.textBaseline='middle';g.fillText(text,256,62);
+  const t=new THREE.CanvasTexture(c);
+  const s=new THREE.Sprite(new THREE.SpriteMaterial({map:t,transparent:true,opacity:0,depthTest:false}));
+  s.scale.set(13,3.1,1);return s;
+}
+function roundRect(g,x,y,w,h,r){g.beginPath();g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+h,r);g.arcTo(x+w,y+h,x,y+h,r);g.arcTo(x,y+h,x,y,r);g.arcTo(x,y,x+w,y,r);g.closePath();}
+
+/* =========================================================
+   FX 特效系統
+========================================================= */
+const FX={
+  bloom(pos,color,size){
+    const m=new THREE.Mesh(new THREE.CircleGeometry(1,44),
+      new THREE.MeshBasicMaterial({color,transparent:true,opacity:.38,depthWrite:false}));
+    m.rotation.x=-Math.PI/2;m.rotation.z=Math.random()*Math.PI;
+    m.position.set(pos.x,0.06+worldFx.length*0.0015,pos.z);
+    m.scale.set(.01,.01,.01);scene.add(m);
+    tween(2.6,t=>{const e=easeOut(t);const s=size*e;m.scale.set(s,s*(0.85+0.15*Math.sin(t*3)),s);
+      m.material.opacity=.38-(t*.13);});
+    worldFx.push(m);return m;
+  },
+  path(a,b,color){
+    const A=NODES[a],B=NODES[b];
+    const mid={x:(A.x+B.x)/2+(Math.random()*14-7),z:(A.z+B.z)/2+(Math.random()*14-7)};
+    const curve=new THREE.QuadraticBezierCurve3(
+      new THREE.Vector3(A.x,.1,A.z),new THREE.Vector3(mid.x,.1,mid.z),new THREE.Vector3(B.x,.1,B.z));
+    const pts=curve.getPoints(34);
+    pts.forEach((p,i)=>{
+      setTimeout(()=>{
+        const d=new THREE.Mesh(new THREE.CircleGeometry(.55+Math.random()*.35,20),
+          new THREE.MeshBasicMaterial({color,transparent:true,opacity:0,depthWrite:false}));
+        d.rotation.x=-Math.PI/2;d.position.copy(p);d.position.y=.08;
+        scene.add(d);worldFx.push(d);
+        tween(1.1,t=>{d.material.opacity=.5*easeOut(t)* .82;const s=easeOut(t);d.scale.set(s,s,s);});
+      },i*55);
+    });
+  },
+  label(key){
+    const n=NODES[key];
+    if(n._sprite)return;
+    const s=makeLabelSprite(n.label);s.position.set(n.x,7.2,n.z);scene.add(s);n._sprite=s;
+    tween(1.4,t=>{s.material.opacity=easeOut(t)*.95;s.position.y=7.2+(1-easeOut(t))*2;});
+  },
+  burst(pos,color,n){
+    const geo=new THREE.BufferGeometry();const N=n||120;
+    const arr=new Float32Array(N*3),vel=[];
+    for(let i=0;i<N;i++){arr[i*3]=pos.x;arr[i*3+1]=1+Math.random()*2;arr[i*3+2]=pos.z;
+      vel.push([(Math.random()-.5)*8,Math.random()*6+2,(Math.random()-.5)*8]);}
+    geo.setAttribute('position',new THREE.BufferAttribute(arr,3));
+    const p=new THREE.Points(geo,new THREE.PointsMaterial({color,size:1.1,map:SOFT(),transparent:true,opacity:.9,depthWrite:false}));
+    scene.add(p);
+    tween(3,(t,dt)=>{const a=geo.attributes.position.array;
+      for(let i=0;i<N;i++){a[i*3]+=vel[i][0]*dt;a[i*3+1]+=vel[i][1]*dt;a[i*3+2]+=vel[i][2]*dt;vel[i][1]-=4*dt;}
+      geo.attributes.position.needsUpdate=true;p.material.opacity=.9*(1-t);},
+      ()=>scene.remove(p));
+  },
+  beam(pos,color,h){
+    const m=new THREE.Mesh(new THREE.CylinderGeometry(.4,2.4,h,20,1,true),
+      new THREE.MeshBasicMaterial({color,transparent:true,opacity:0,depthWrite:false,side:THREE.DoubleSide}));
+    m.position.set(pos.x,h/2,pos.z);scene.add(m);worldFx.push(m);
+    tween(2.4,t=>{m.material.opacity=.34*easeOut(t);});
+    setTimeout(()=>tween(4,t=>{m.material.opacity=.34*(1-t);},()=>scene.remove(m)),6000);
+  },
+  sepia(on){$('sepiaVeil').classList.toggle('on',on);},
+  stamp(y,txt,gold){
+    const st=$('stamp');st.classList.remove('show');void st.offsetWidth;
+    st.classList.toggle('goldstamp',!!gold);
+    $('stampYear').textContent=y;$('stampText').textContent=txt;
+    st.classList.add('show');
+    clearTimeout(FX._st);FX._st=setTimeout(()=>st.classList.remove('show'),5200);
+  },
+  wind(on){
+    if(on&&!FX._wind){
+      const g=new THREE.Group();
+      for(let i=0;i<46;i++){
+        const s=new THREE.Mesh(new THREE.PlaneGeometry(2.6+Math.random()*2,.06),
+          new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.16+Math.random()*.16,depthWrite:false,side:THREE.DoubleSide}));
+        s.position.set(-90+Math.random()*180,1+Math.random()*14,-40+Math.random()*120);
+        s.userData.v=14+Math.random()*20;g.add(s);
+      }
+      scene.add(g);FX._wind=g;
+    } else if(!on&&FX._wind){const g=FX._wind;FX._wind=null;
+      tween(1.6,t=>g.children.forEach(c=>c.material.opacity*= (1-t*.09)),()=>scene.remove(g));}
+  },
+  expoLight(){
+    const g=siteObjs.expo;
+    (g.userData.frames||[]).forEach((f,i)=>{
+      setTimeout(()=>{const col=[0x7FA9C3,0xC9A25E,0x75866B,0x8C6A4E][i%4];
+        f.userData.canvas.material.color.setHex(col);
+        FX.bloom({x:g.position.x+f.position.x,z:g.position.z+f.position.z},col,4);},i*500);
+    });
+    FX.bloom(NODES.expo,0xC9A25E,12);
+  },
+  constellation(){
+    const c=NODES.society,g=new THREE.Group();const stars=[];
+    for(let i=0;i<9;i++){
+      const a=i/9*Math.PI*2,r=5.5+Math.random()*3;
+      const s=new THREE.Mesh(new THREE.SphereGeometry(.32,8,8),
+        new THREE.MeshBasicMaterial({color:0xfdf3d8,transparent:true,opacity:0}));
+      s.position.set(c.x+Math.cos(a)*r,2.4+Math.random()*2.2,c.z+Math.sin(a)*r);
+      g.add(s);stars.push(s);
+      tween(1.5+i*.12,t=>s.material.opacity=easeOut(t));
+    }
+    setTimeout(()=>{
+      const pts=[];for(let i=0;i<stars.length;i++){pts.push(stars[i].position,stars[(i+1)%stars.length].position);}
+      const line=new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts),
+        new THREE.LineBasicMaterial({color:0xC9A25E,transparent:true,opacity:0}));
+      g.add(line);tween(2,t=>line.material.opacity=.55*easeOut(t));
+    },1400);
+    scene.add(g);worldFx.push(g);
+    for(let i=0;i<14;i++){setTimeout(()=>{
+      const p=new THREE.Mesh(new THREE.PlaneGeometry(1.5,1.9),
+        new THREE.MeshBasicMaterial({color:0xf6f1e4,transparent:true,opacity:0,side:THREE.DoubleSide}));
+      p.rotation.x=-Math.PI/2;p.rotation.z=Math.random()*Math.PI;
+      p.position.set(c.x-7+Math.random()*14,.12,c.z-6+Math.random()*12);
+      scene.add(p);worldFx.push(p);tween(1,t=>p.material.opacity=.85*easeOut(t));},i*140);}
+  },
+  styleZone(){FX.bloom(NODES.style,0x8C6A4E,10);},
+  layered(){
+    const c=NODES.style,cols=[0x7FA9C3,0x26435C,0x8C6A4E,0x75866B,0x5E93B8];
+    cols.forEach((col,i)=>setTimeout(()=>{
+      const m=new THREE.Mesh(new THREE.CircleGeometry(1,36),
+        new THREE.MeshBasicMaterial({color:col,transparent:true,opacity:0,depthWrite:false}));
+      m.rotation.x=-Math.PI/2;m.rotation.z=Math.random()*Math.PI;
+      m.position.set(c.x-3+Math.random()*6,.45+i*.06,c.z-2+Math.random()*4);
+      scene.add(m);worldFx.push(m);
+      const s=3.5+i*.9;tween(1.6,t=>{const e=easeOut(t);m.scale.set(s*e,s*e*.8,s*e);m.material.opacity=.5*e;});
+    },i*550));
+    FX.burst(c,0x5E93B8,150);
+  },
+  eraShift(){
+    tween(3.5,t=>{scene.background.lerpColors(SKY,SKY_POST,t);fog.color.copy(scene.background);});
+    siteObjs.edu.visible=true;
+  },
+  eduZone(){FX.bloom(NODES.edu,0x7FA9C3,12);},
+  roleChange(t){setRole(t);},
+  beams(){
+    const c=NODES.edu;FX.beam(c,0xfae8bd,24);
+    FX._stars=FX._stars||[];
+    for(let i=0;i<22;i++){
+      setTimeout(()=>{
+        const x=-110+Math.random()*220,z=-100+Math.random()*180;
+        const s=new THREE.Mesh(new THREE.SphereGeometry(.3,8,8),
+          new THREE.MeshBasicMaterial({color:0xfdf0cc,transparent:true,opacity:0}));
+        s.position.set(x,1.2,z);scene.add(s);worldFx.push(s);FX._stars.push(s);
+        tween(1.2,t=>s.material.opacity=.9*easeOut(t));
+        FX.bloom({x,z},0xC9A25E,1.6);
+      },i*160);
+    }
+  },
+  studentStars(){
+    for(let i=0;i<26;i++){
+      setTimeout(()=>{
+        const x=-120+Math.random()*240,z=-110+Math.random()*190;
+        const s=new THREE.Mesh(new THREE.SphereGeometry(.26,8,8),
+          new THREE.MeshBasicMaterial({color:0xd8ecf7,transparent:true,opacity:0}));
+        s.position.set(x,1+Math.random()*2,z);scene.add(s);worldFx.push(s);
+        tween(1.4,t=>s.material.opacity=.85*easeOut(t));
+      },i*130);
+    }
+  },
+  cityGlow(){
+    const c=NODES.hsinchu;
+    [[0,0,0xC9A25E,15],[-9,6,0x7FA9C3,7],[8,-5,0x8C6A4E,7],[5,9,0x75866B,6],[-14,10,0x5E93B8,8]]
+      .forEach((b,i)=>setTimeout(()=>FX.bloom({x:c.x+b[0],z:c.z+b[1]},b[2],b[3]),i*420));
+  },
+  studioWarm(){
+    const s=siteObjs.studio;s.userData.win.material.color.setHex(0xf7d98a);
+    const l=new THREE.PointLight(0xf7d98a,1.1,26);l.position.set(NODES.studio.x,2.4,NODES.studio.z);scene.add(l);FX._studioL=l;
+    FX.bloom(NODES.studio,0xC9A25E,8);
+  },
+  dimWorld(){
+    tween(5,t=>{scene.background.lerpColors(SKY_POST,SKY_DIM,t);fog.color.copy(scene.background);
+      hemi.intensity=.9-.42*t;sun.intensity=.95-.5*t;
+      if(FX._studioL)FX._studioL.intensity=1.1-0.7*t;});
+  },
+  halo(pos){
+    for(let i=0;i<4;i++){
+      setTimeout(()=>{
+        const r=new THREE.Mesh(new THREE.RingGeometry(.8,1.15,48),
+          new THREE.MeshBasicMaterial({color:0xbfe0f2,transparent:true,opacity:.55,side:THREE.DoubleSide,depthWrite:false}));
+        r.rotation.x=-Math.PI/2;r.position.set(pos.x,.15,pos.z);scene.add(r);
+        tween(6,t=>{const s=1+t*46;r.scale.set(s,s,s);r.material.opacity=.55*(1-t);},()=>scene.remove(r));
+      },i*1400);
+    }
+  },
+  museumLight(){
+    const g=siteObjs.museum;g.userData.glass.material.color.setHex(0xf7dd9e);g.userData.door.material.color.setHex(0xd9a94f);
+    const l=new THREE.PointLight(0xf7d98a,1.3,30);l.position.set(NODES.museum.x,2.6,NODES.museum.z);scene.add(l);
+    FX.bloom(NODES.museum,0xC9A25E,9);
+    tween(4,t=>{hemi.intensity=.48+.15*t;});
+  },
+  finaleGlow(){
+    tween(6,t=>{scene.background.lerpColors(SKY_DIM,SKY,t);fog.color.copy(scene.background);
+      hemi.intensity=.62+.3*t;sun.intensity=.5+.4*t;});
+    Object.values(NODES).forEach((n,i)=>setTimeout(()=>FX.bloom(n,[0x7FA9C3,0xC9A25E,0x8C6A4E,0x75866B][i%4],10+Math.random()*6),i*300));
+    Object.keys(NODES).forEach(k=>FX.label(k));
+    setTimeout(()=>FX.burst({x:0,z:0},0x9fd2ee,260),1500);
+  },
+};
+
+/* ---- 補間 ---- */
+function tween(dur,fn,done){tweens.push({t:0,dur,fn,done});}
+const easeOut=t=>1-Math.pow(1-t,3);
+const easeIO=t=>t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;
+
+/* =========================================================
+   鏡頭系統:電影運鏡 + 自由視角
+========================================================= */
+const REDUCED=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let camFlight=null, freeMode=false, lookTarget=new THREE.Vector3(0,0,20);
+let sph={r:60,phi:1.1,theta:.6}, drift=0;
+
+function flyTo(p,l,dur){
+  const d=REDUCED?0.35:(dur||3);
+  camFlight={t:0,dur:d,
+    p0:camera.position.clone(),p1:new THREE.Vector3(...p),
+    l0:lookTarget.clone(),l1:new THREE.Vector3(...l)};
+}
+function setFree(on){
+  freeMode=on;
+  $('freeBtn').classList.toggle('active',on);
+  $('freeHint').classList.toggle('show',on);
+  if(on){
+    const off=camera.position.clone().sub(lookTarget);
+    sph.r=off.length();
+    sph.phi=Math.acos(Math.max(-1,Math.min(1,off.y/sph.r)));
+    sph.theta=Math.atan2(off.x,off.z);
+    camFlight=null;
+  } else if(state.i>=0&&state.i<STAGES.length){
+    const c=STAGES[state.i].cam;flyTo(c.p,c.l,2);
+  }
+}
+$('freeBtn').onclick=()=>setFree(!freeMode);
+
+/* 拖曳 / 滾輪 / 觸控 */
+let dragging=false,px=0,py=0,pinch=0;
+const el=()=>renderer.domElement;
+function bindControls(){
+  const c=el();
+  c.addEventListener('mousedown',e=>{if(!freeMode)return;dragging=true;px=e.clientX;py=e.clientY;});
+  addEventListener('mousemove',e=>{if(!dragging)return;
+    sph.theta-=(e.clientX-px)*.006;sph.phi-=(e.clientY-py)*.004;
+    sph.phi=Math.max(.18,Math.min(1.5,sph.phi));px=e.clientX;py=e.clientY;});
+  addEventListener('mouseup',()=>dragging=false);
+  c.addEventListener('wheel',e=>{if(!freeMode)return;e.preventDefault();
+    sph.r=Math.max(14,Math.min(280,sph.r*(1+e.deltaY*.001)));},{passive:false});
+  c.addEventListener('touchstart',e=>{if(!freeMode)return;
+    if(e.touches.length===1){dragging=true;px=e.touches[0].clientX;py=e.touches[0].clientY;}
+    else if(e.touches.length===2){pinch=dist2(e);}});
+  c.addEventListener('touchmove',e=>{if(!freeMode)return;e.preventDefault();
+    if(e.touches.length===1&&dragging){
+      sph.theta-=(e.touches[0].clientX-px)*.006;sph.phi-=(e.touches[0].clientY-py)*.004;
+      sph.phi=Math.max(.18,Math.min(1.5,sph.phi));px=e.touches[0].clientX;py=e.touches[0].clientY;
+    } else if(e.touches.length===2){const d=dist2(e);sph.r=Math.max(14,Math.min(280,sph.r*(pinch/d)));pinch=d;}},{passive:false});
+  c.addEventListener('touchend',()=>dragging=false);
+}
+const dist2=e=>Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);
+
+function animate(){
+  requestAnimationFrame(animate);
+  const dt=Math.min(clock.getDelta(),.05);
+  for(let i=tweens.length-1;i>=0;i--){
+    const tw=tweens[i];tw.t+=dt/tw.dur;
+    if(tw.t>=1){tw.fn(1,dt);tw.done&&tw.done();tweens.splice(i,1);}
+    else tw.fn(tw.t,dt);
+  }
+  if(camFlight){
+    camFlight.t+=dt/camFlight.dur;
+    const t=Math.min(camFlight.t,1),e=easeIO(t);
+    camera.position.lerpVectors(camFlight.p0,camFlight.p1,e);
+    lookTarget.lerpVectors(camFlight.l0,camFlight.l1,e);
+    camera.lookAt(lookTarget);
+    if(t>=1)camFlight=null;
+  } else if(freeMode){
+    camera.position.set(
+      lookTarget.x+sph.r*Math.sin(sph.phi)*Math.sin(sph.theta),
+      lookTarget.y+sph.r*Math.cos(sph.phi),
+      lookTarget.z+sph.r*Math.sin(sph.phi)*Math.cos(sph.theta));
+    camera.lookAt(lookTarget);
+  } else if(!REDUCED){
+    drift+=dt;
+    camera.position.x+=Math.sin(drift*.3)*.006;
+    camera.position.y+=Math.cos(drift*.22)*.004;
+    camera.lookAt(lookTarget);
+  }
+  if(FX._wind){FX._wind.children.forEach(s=>{s.position.x+=s.userData.v*dt;if(s.position.x>110)s.position.x=-110;});}
+  renderer.render(scene,camera);
+}
+
+/* =========================================================
+   節目狀態機
+========================================================= */
+const state={i:-1,line:0,phase:'idle',decided:false};
+
+function renderStats(){
+  $('statList').innerHTML=STATS.map(s=>`
+    <div class="stat ${s.v>=100?'maxed':''}" id="stat_${s.k}">
+      <div class="row"><span>${s.n}</span><span class="val">${Math.min(s.v,100)}</span></div>
+      <div class="bar"><div class="fill" style="width:${Math.min(s.v,100)}%"></div></div>
+    </div>`).join('');
+}
+function applyStats(ch){
+  if(!ch)return;
+  for(const k in ch){
+    const st=STATS.find(x=>x.k===k);
+    st.v=ch[k]>=100?100:Math.min(100,st.v+ch[k]);
+    const el=$('stat_'+k);
+    if(el){
+      el.classList.toggle('maxed',st.v>=100);
+      el.querySelector('.val').textContent=Math.min(st.v,100);
+      el.querySelector('.fill').style.width=Math.min(st.v,100)+'%';
+    }
+  }
+}
+function showChips(chips){
+  const z=$('chipZone');z.innerHTML='';
+  (chips||[]).forEach((c,i)=>{
+    setTimeout(()=>{
+      const d=document.createElement('div');
+      d.className='chip '+(c[1]||'');d.textContent=c[0];
+      d.style.animationDelay='0s';z.appendChild(d);
+    },i*260);
+  });
+}
+function setRole(t){$('roleTitle').textContent=t;}
+
+function buildTimeline(){
+  const marks=['1907','1921','1924','1926','1928','1932','1945','1983','1989','1994'];
+  const pos=[0,.16,.24,.31,.38,.45,.6,.8,.93,.97];
+  const tr=$('tlTrack');
+  marks.forEach((m,i)=>{
+    const d=document.createElement('div');d.className='tl-mark';d.style.left=(pos[i]*100)+'%';
+    d.dataset.p=pos[i];d.innerHTML=`<span>${m}</span>`;tr.appendChild(d);
+  });
+}
+function updateTimeline(p){
+  $('tlFill').style.width=(p*100)+'%';
+  document.querySelectorAll('.tl-mark').forEach(m=>m.classList.toggle('lit',+m.dataset.p<=p+.001));
+}
+
+function goStage(i){
+  if(i>=STAGES.length)return;
+  const prev=STAGES[state.i];prev&&prev.exit&&prev.exit();
+  state.i=i;state.line=0;state.phase='narr';state.decided=false;
+  const s=STAGES[i];
+  if(freeMode)setFree(false);
+  $('yearNum').textContent=s.year;$('yearEra').textContent=s.era;
+  $('ltTag').textContent=s.tag;$('ltTitle').textContent=s.title;$('ltSub').textContent=s.sub;
+  const lt=$('lowerThird');lt.classList.remove('show');setTimeout(()=>lt.classList.add('show'),350);
+  if(s.role)setRole(s.role);
+  updateTimeline(s.tl);
+  flyTo(s.cam.p,s.cam.l,3.2);
+  s.enter&&s.enter();
+  applyStats(s.stats);showChips(s.chips);
+  setTimeout(showLine,900);
+}
+function showLine(){
+  const s=STAGES[state.i];
+  $('narrBox').classList.add('show');
+  $('narrText').innerHTML=s.lines[state.line];
+  $('narrStep').textContent=`${s.tag}・${state.line+1} / ${s.lines.length}`;
+  $('nextBtn').textContent=(state.line<s.lines.length-1)?'繼　續':
+    (s.decision&&!state.decided)?'面對抉擇':(s.quiz?'進入測驗':'下一章');
+}
+$('nextBtn').onclick=()=>{
+  const s=STAGES[state.i];
+  if(state.line<s.lines.length-1){state.line++;showLine();return;}
+  if(s.decision&&!state.decided){openDecision(s.decision);return;}
+  if(s.quiz){openQuiz();return;}
+  goStage(state.i+1);
+};
+
+/* ---- 抉擇 ---- */
+let curDec=null;
+function openDecision(key){
+  curDec=key;const d=DECISIONS[key];
+  $('narrBox').classList.remove('show');
+  $('decEyebrow').textContent=d.eyebrow;
+  $('decQ').textContent=d.q;
+  $('decAText').textContent=d.a;$('decBText').textContent=d.b;
+  $('decisionOverlay').classList.add('show');
+}
+function choose(opt){
+  const d=DECISIONS[curDec];
+  $('decisionOverlay').classList.remove('show');
+  if(opt!==d.correct){
+    document.body.classList.add('grayworld');
+    $('parText').textContent=d.wrong;
+    setTimeout(()=>$('parallelOverlay').classList.add('show'),700);
+  } else {
+    resolveDecision();
+  }
+}
+$('decA').onclick=()=>choose('a');
+$('decB').onclick=()=>choose('b');
+$('rewindBtn').onclick=()=>{
+  $('parallelOverlay').classList.remove('show');
+  document.body.classList.remove('grayworld');
+  setTimeout(()=>openDecision(curDec),600);
+};
+function resolveDecision(){
+  const s=STAGES[state.i],d=DECISIONS[curDec];
+  state.decided=true;
+  s.afterFx&&s.afterFx();
+  if(s.skills){setTimeout(openSkills,1200);return;}
+  s.lines.push(d.after);state.line=s.lines.length-1;
+  setTimeout(showLine,900);
+}
+function openSkills(){
+  const z=$('skillCards');z.innerHTML='';
+  SKILLS.forEach((sk,i)=>{
+    const c=document.createElement('div');c.className='skill-card';
+    c.innerHTML=`<div class="icon" style="background:radial-gradient(circle at 38% 32%, ${sk.c}cc, ${sk.c}44 70%, transparent)"></div>
+      <div class="nm">${sk.n}</div><div class="ds">${sk.d}</div>`;
+    z.appendChild(c);setTimeout(()=>c.classList.add('in'),300+i*350);
+  });
+  $('skillOverlay').classList.add('show');
+}
+$('skillBtn').onclick=()=>{
+  $('skillOverlay').classList.remove('show');
+  const s=STAGES[state.i],d=DECISIONS[curDec];
+  s.lines.push(d.after);state.line=s.lines.length-1;
+  setTimeout(showLine,500);
+};
+
+/* ---- 測驗 ---- */
+const quizSel=new Array(QUIZ.length).fill(-1);
+function openQuiz(){
+  $('narrBox').classList.remove('show');
+  const list=$('quizList');list.innerHTML='';
+  QUIZ.forEach((q,qi)=>{
+    const item=document.createElement('div');item.className='q-item';
+    item.innerHTML=`<div class="qt"><span class="no">${'一二三四五'[qi]}、</span>${q.q}</div>
+      <div class="q-opts">${q.o.map((o,oi)=>`<div class="q-opt" data-q="${qi}" data-o="${oi}">${o}</div>`).join('')}</div>`;
+    list.appendChild(item);
+  });
+  list.querySelectorAll('.q-opt').forEach(o=>o.onclick=()=>{
+    if($('quizResult').style.display==='block')return;
+    const qi=+o.dataset.q;quizSel[qi]=+o.dataset.o;
+    list.querySelectorAll(`.q-opt[data-q="${qi}"]`).forEach(x=>x.classList.remove('sel'));
+    o.classList.add('sel');
+  });
+  $('quizResult').style.display='none';$('quizSubmit').style.display='';
+  quizSel.fill(-1);
+  $('quizOverlay').classList.add('show');
+}
+$('quizSubmit').onclick=()=>{
+  if(quizSel.includes(-1)){alert('還有題目沒有作答喔!');return;}
+  let score=0;
+  document.querySelectorAll('.q-opt').forEach(o=>{
+    const qi=+o.dataset.q,oi=+o.dataset.o;
+    if(oi===QUIZ[qi].ans)o.classList.add('right');
+    else if(quizSel[qi]===oi)o.classList.add('wrong');
+  });
+  quizSel.forEach((s,i)=>{if(s===QUIZ[i].ans)score+=20;});
+  $('quizSubmit').style.display='none';
+  const ok=score>=60; /* 答對三題(60分)即過關 */
+  $('quizScore').textContent=score+' 分';
+  $('quizVerdict').textContent=ok?'順利過關!':'尚未過關';
+  $('quizVerdict').style.color=ok?'#a8d5b0':'#d3a49b';
+  $('quizMsg').textContent=ok
+    ?'你已經走完李澤藩溫厚、堅韌而深遠的一生。水彩的滲色、風城的強風、教室裡的光——現在,都成為你記得的故事了。'
+    :'需要答對三題、拿到 60 分以上才能過關。再回想一次:風城、石川欽一郎、水洗與重疊色層、美術教育……相信你可以的!';
+  const btns=$('quizBtns');btns.innerHTML='';
+  if(ok){
+    const b=document.createElement('button');b.className='fin-btn primary';b.textContent='觀看終幕';
+    b.onclick=()=>{$('quizOverlay').classList.remove('show');openFinale();};btns.appendChild(b);
+  } else {
+    const b=document.createElement('button');b.className='fin-btn primary';b.textContent='再挑戰一次';
+    b.onclick=()=>openQuiz();btns.appendChild(b);
+  }
+  $('quizResult').style.display='block';
+  $('quizResult').scrollIntoView({behavior:'smooth'});
+};
+
+/* ---- 終幕 ---- */
+function openFinale(){
+  $('finText').textContent='李澤藩的一生,不是追逐驚天動地的傳奇,而是在日常裡反覆觀看、教學、實驗與沉澱。他用水彩留下新竹的風、臺灣的山、生活的光,也用老師的身分,把美感種進一代又一代人的眼睛裡。人的一生可以不喧嘩,但只要持續深耕,微光也會成為文化的河流。';
+  $('finaleOverlay').classList.add('show');
+}
+$('exploreBtn').onclick=()=>{
+  $('finaleOverlay').classList.remove('show');
+  $('narrBox').classList.remove('show');
+  setFree(true);
+};
+$('replayBtn').onclick=()=>location.reload();
+
+/* ---- 啟動 ---- */
+$('statsToggle').onclick=()=>$('statsPanel').classList.toggle('open');
+$('startBtn').onclick=()=>{
+  $('introScreen').classList.add('hide');
+  document.body.classList.add('playing');
+  setTimeout(()=>goStage(0),900);
+};
+initScene();
+bindControls();
+renderStats();
+buildTimeline();
+</script>
+</body>
+</html>
