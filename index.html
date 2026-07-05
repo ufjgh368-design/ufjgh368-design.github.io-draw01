@@ -1,0 +1,474 @@
+import React, { useState, useEffect } from 'react';
+import { Camera, Map, BookOpen, Star, RefreshCw, ChevronRight, Award, MapPin, Wind, Palette, CheckCircle, XCircle } from 'lucide-react';
+
+// --- 資料定義 ---
+
+const INITIAL_STATS = {
+  藝術信念: 10,
+  土地情感: 20,
+  水彩觀察力: 10,
+  創作實驗: 5,
+  教育影響力: 5,
+  地方記憶: 15,
+};
+
+const STAGES = [
+  {
+    id: "intro",
+    title: "新竹：風城起點",
+    year: "1907 - 童年",
+    location: "新竹第一公學校",
+    bgPosition: "translate-x-[0%] translate-y-[0%] scale-100",
+    bgColor: "from-amber-900/40 to-slate-900",
+    description: "高空俯瞰日治時期的新竹城，風吹過街道、城隍廟、護城河、老屋屋瓦與遠方山線。地圖上標示「新竹：風城起點」。街景、樹影與人群逐漸轉化成透明水彩筆觸，色彩一層一層滲開，象徵他一生對家鄉土地的深情凝視。在樸實家庭中，種下了地方記憶的種子。",
+    choice: null,
+    gainedStats: {}
+  },
+  {
+    id: "taipei",
+    title: "藝術啟蒙走廊",
+    year: "1921 - 1926",
+    location: "臺北師範學校",
+    bgPosition: "translate-x-[-20%] translate-y-[20%] scale-110",
+    bgColor: "from-blue-900/40 to-slate-900",
+    description: "鏡頭推進「臺北師範學校」。素描紙、水彩盒、畫架浮現，這裡是一座「寫生訓練迷宮」。1924 年，參與臺灣水彩畫會。一束水藍色光線從美術教室射出，牆面浮現石川欽一郎的寫生作品，空氣變成可視化的色彩粒子。",
+    choice: {
+      prompt: "在師範學校的重大抉擇：",
+      good: "跟隨心中的光，認真走向藝術",
+      bad: "只把繪畫當成興趣，追求安穩",
+      badOutcome: "平行時空：你選擇了放棄持續創作。新竹的風景從此少了一位長期的凝視者，水彩畫具逐漸蒙上灰塵，臺灣美術史錯失了一道溫暖的光芒。",
+    },
+    gainedStats: { 藝術信念: 20, 水彩觀察力: 25 }
+  },
+  {
+    id: "return",
+    title: "返鄉與教學之城",
+    year: "1926 - 1930s",
+    location: "新竹第一公學校",
+    bgPosition: "translate-x-[10%] translate-y-[-10%] scale-125",
+    bgColor: "from-emerald-900/40 to-slate-900",
+    description: "金色路線從臺北返回新竹。教室、黑板與窗外風景同時出現，象徵他在日常教學與地方風景裡慢慢長出自己的藝術語言。〈夏の午後〉入選台展，一座座展場像關卡般浮現，但「材料限制」、「經濟現實」與「教師工作量」化作陣陣強風考驗著他。",
+    choice: {
+      prompt: "面對教學與創作的雙重壓力：",
+      good: "把教學、生活與創作融為一體",
+      bad: "把教師工作與創作徹底分開",
+      badOutcome: "平行時空：你將兩者割裂，創作變成沉重的負擔。教室的窗戶被關上，學生的圖畫紙上不再有新竹的山水，藝術與生活逐漸脫節。",
+    },
+    gainedStats: { 土地情感: 20, 地方記憶: 20 }
+  },
+  {
+    id: "group",
+    title: "地方藝術集結",
+    year: "1932",
+    location: "新竹美術研究會",
+    bgPosition: "translate-x-[-15%] translate-y-[-20%] scale-110",
+    bgColor: "from-indigo-900/40 to-slate-900",
+    description: "地圖標示「新竹美術研究會」。商工獎勵館、展覽牆、地方畫友出現，藝術家像星座一樣連線，新竹地方美術能量開始集結。個人畫架擴展成大型水彩廣場。",
+    choice: {
+      prompt: "面對藝術社群的發展：",
+      good: "連結同好，讓藝術在地方生根",
+      bad: "獨自畫畫，安靜完成個人作品",
+      badOutcome: "平行時空：你選擇了孤立。雖然留下了個人畫作，但新竹的藝術星空未能連線，地方美術能量消散在時代的風中。",
+    },
+    gainedStats: { 地方記憶: 25, 文化傳承力: 15 }
+  },
+  {
+    id: "style",
+    title: "風格養成核心區",
+    year: "1940s - 1960s",
+    location: "水彩紙纖維深處",
+    bgPosition: "translate-x-[20%] translate-y-[15%] scale-150",
+    bgColor: "from-purple-900/40 to-slate-900",
+    description: "鏡頭放大到水彩紙的纖維紋理，顏料先是透明滲入，再被水洗、擦拭、覆蓋、重疊。顏料像地層一樣堆疊，水痕像河流切開山谷，深色線條穩穩壓住畫面結構，形成「水洗技法」、「重疊色層」等獨特風格。",
+    choice: {
+      prompt: "面對水彩媒材的限制：",
+      good: "在限制中反覆實驗，發展自己的水彩方法",
+      bad: "遵循清淡透明的水彩傳統，不再突破",
+      badOutcome: "平行時空：你停留在傳統技法中。畫面上少了厚實的色層與水洗的痕跡，無法展現出臺灣風景特有的濕潤與深邃，個人風格停滯。",
+    },
+    gainedStats: { 創作實驗: 45, 水彩觀察力: 25 }
+  },
+  {
+    id: "education",
+    title: "春風化雨教學關卡",
+    year: "1945 - 1970s",
+    location: "臺灣美術教育現場",
+    bgPosition: "translate-x-[0%] translate-y-[10%] scale-100",
+    bgColor: "from-orange-900/40 to-slate-900",
+    description: "時代轉換。地圖亮起新竹師範、臺灣師範大學、國立藝專。黑板上的線條變成山脈，學生的調色盤變成天空，寫生課的隊伍像一條溫柔的河流走向戶外。角色稱號從「水彩畫家」轉化為「李老師」。",
+    choice: {
+      prompt: "面對未來的影響力：",
+      good: "成為讓更多人會看、會畫、會感受生活的老師",
+      bad: "只追求畫家名聲，不再投入美術教育",
+      badOutcome: "平行時空：你選擇了名利。許多學生少了一位願意引導他們看見生活之美的老師，美感教育的種子未能在臺灣各地生根發芽。",
+    },
+    gainedStats: { 教育影響力: 45, 文化傳承力: 35 }
+  },
+  {
+    id: "legacy",
+    title: "微光成為河流",
+    year: "1983 - 1994",
+    location: "李澤藩美術館 (故居)",
+    bgPosition: "translate-x-[0%] translate-y-[0%] scale-100",
+    bgColor: "from-yellow-900/40 to-slate-900",
+    description: "1983 年獲選十位臺灣前輩畫家。巨大的水彩榮耀印章亮起，新竹老街、孔子廟、山林水氣溫柔閃耀。1989 年，畫室燈光漸暗，但作品化為透明水彩光暈繼續擴散。故居門口亮起溫暖燈光，彷彿走進一座保存風城記憶的水彩時間屋。",
+    choice: null,
+    gainedStats: { 藝術信念: 35, 土地情感: 25, 文化傳承力: 50, 地方記憶: 20, 教育影響力: 20, 創作實驗: 20, 水彩觀察力: 20 }
+  }
+];
+
+const QUIZ_QUESTIONS = [
+  {
+    question: "李澤藩出生並長年生活創作的城市是哪裡？",
+    options: ["嘉義", "臺南", "新竹", "淡水"],
+    correct: 2
+  },
+  {
+    question: "李澤藩在臺北師範學校時，受到哪位老師啟發而走上水彩藝術之路？",
+    options: ["石川欽一郎", "鹽月桃甫", "陳澄波", "黃君璧"],
+    correct: 0
+  },
+  {
+    question: "李澤藩最具代表性的創作媒材與風格特色是什麼？",
+    options: ["膠彩與金箔裝飾", "水彩寫生、水洗與重疊色層", "木雕與宗教造像", "攝影與拼貼"],
+    correct: 1
+  },
+  {
+    question: "李澤藩長年投入哪一項工作，使他的影響力不只停留在個人創作？",
+    options: ["軍事訓練", "美術教育", "商業設計", "建築工程"],
+    correct: 1
+  },
+  {
+    question: "李澤藩的生命地圖最適合用哪一種核心意象來表現？",
+    options: ["火山爆發般的激烈革命", "水彩一層層滲色、洗鍊、沉澱的風城記憶", "沙漠冒險與黃金尋寶", "太空戰爭與星際征服"],
+    correct: 1
+  }
+];
+
+export default function App() {
+  const [stageIndex, setStageIndex] = useState(0);
+  const [stats, setStats] = useState(INITIAL_STATS);
+  const [isParallel, setIsParallel] = useState(false);
+  const [showQuiz, setShowQuiz] = useState(false);
+  const [quizAnswers, setQuizAnswers] = useState(Array(5).fill(null));
+  const [quizSubmitted, setQuizSubmitted] = useState(false);
+  const [showEnding, setShowEnding] = useState(false);
+  
+  const currentStage = STAGES[stageIndex];
+  
+  // -- Handlers --
+  const handleChoice = (isGood) => {
+    if (isGood) {
+      // 增加能力值
+      const newStats = { ...stats };
+      for (const [key, value] of Object.entries(currentStage.gainedStats)) {
+        newStats[key] = Math.min(100, (newStats[key] || 0) + value);
+      }
+      setStats(newStats);
+      nextStage();
+    } else {
+      setIsParallel(true);
+    }
+  };
+
+  const nextStage = () => {
+    if (stageIndex < STAGES.length - 1) {
+      setStageIndex(prev => prev + 1);
+      // 若是最後一個敘事階段，直接滿格
+      if (stageIndex === STAGES.length - 2) {
+          const maxStats = {};
+          Object.keys(stats).forEach(k => maxStats[k] = 100);
+          setStats(maxStats);
+      }
+    } else {
+      setShowQuiz(true);
+    }
+  };
+
+  const handleRewind = () => {
+    setIsParallel(false);
+  };
+
+  const handleQuizSelect = (qIndex, optIndex) => {
+    if (quizSubmitted) return;
+    const newAnswers = [...quizAnswers];
+    newAnswers[qIndex] = optIndex;
+    setQuizAnswers(newAnswers);
+  };
+
+  const submitQuiz = () => {
+    setQuizSubmitted(true);
+  };
+
+  const getQuizScore = () => {
+    return quizAnswers.reduce((score, ans, idx) => {
+      return score + (ans === QUIZ_QUESTIONS[idx].correct ? 20 : 0);
+    }, 0);
+  };
+
+  const retryQuiz = () => {
+    setQuizAnswers(Array(5).fill(null));
+    setQuizSubmitted(false);
+  };
+
+  // -- Render Helpers --
+  const renderStats = () => (
+    <div className="absolute top-4 right-4 w-64 bg-slate-900/80 backdrop-blur-md border border-slate-700 rounded-lg p-4 z-40 text-slate-200">
+      <h3 className="text-sm font-bold mb-3 flex items-center text-blue-300">
+        <Star className="w-4 h-4 mr-2" /> 能力值面板
+      </h3>
+      <div className="space-y-3">
+        {Object.entries(stats).map(([key, val]) => (
+          <div key={key} className="relative pt-1">
+            <div className="flex mb-1 items-center justify-between">
+              <div>
+                <span className="text-xs font-semibold inline-block text-slate-300">
+                  {key}
+                </span>
+              </div>
+              <div className="text-right">
+                <span className="text-xs font-semibold inline-block text-blue-400">
+                  {val}%
+                </span>
+              </div>
+            </div>
+            <div className="overflow-hidden h-1.5 mb-4 text-xs flex rounded bg-slate-700">
+              <div
+                style={{ width: `${val}%`, transition: 'width 1s ease-in-out' }}
+                className={`shadow-none flex flex-col text-center whitespace-nowrap text-white justify-center ${val >= 100 ? 'bg-yellow-400' : 'bg-blue-500'}`}
+              ></div>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+
+  const renderParallelUniverse = () => (
+    <div className="absolute inset-0 z-50 flex items-center justify-center p-4 animate-in fade-in duration-700">
+      <div className="absolute inset-0 bg-black/90 backdrop-grayscale" />
+      <div className="relative max-w-2xl bg-zinc-900 border border-zinc-700 rounded-xl p-8 text-center shadow-2xl">
+        <Wind className="w-16 h-16 text-zinc-500 mx-auto mb-4 animate-pulse" />
+        <h2 className="text-3xl font-bold text-zinc-300 mb-4 tracking-widest">平行時空分歧點</h2>
+        <p className="text-lg text-zinc-400 mb-8 leading-relaxed">
+          {currentStage.choice.badOutcome}
+        </p>
+        <button
+          onClick={handleRewind}
+          className="flex items-center justify-center w-full py-4 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 rounded-lg font-bold transition-all border border-zinc-600 hover:border-zinc-400"
+        >
+          <RefreshCw className="w-5 h-5 mr-2" />
+          時光倒流，回歸真實歷史
+        </button>
+      </div>
+    </div>
+  );
+
+  const renderEnding = () => (
+    <div className="absolute inset-0 z-50 bg-slate-950 flex flex-col items-center justify-center p-8 animate-in fade-in duration-1000">
+      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,_var(--tw-gradient-stops))] from-blue-900/30 via-slate-900 to-black pointer-events-none" />
+      <div className="relative max-w-4xl text-center space-y-8">
+        <Palette className="w-20 h-20 text-yellow-500/80 mx-auto animate-pulse" />
+        <h1 className="text-4xl md:text-5xl font-bold text-transparent bg-clip-text bg-gradient-to-r from-blue-300 via-emerald-300 to-yellow-300 leading-tight">
+          微光也會成為文化的河流
+        </h1>
+        <div className="text-lg md:text-xl text-slate-300 leading-loose space-y-4 font-serif">
+          <p>
+            由高空俯瞰整張生命地圖，所有地點與年份化為一幅巨大的水彩臺灣。
+          </p>
+          <p>
+            李澤藩的一生，不是追逐驚天動地的傳奇，而是在日常裡反覆觀看、教學、實驗與沉澱。
+          </p>
+          <p>
+            他用水彩留下新竹的風、臺灣的山、生活的光，也用老師的身分，把美感種進一代又一代人的眼睛裡。
+          </p>
+          <p className="text-yellow-100/90 font-bold mt-8 text-2xl">
+            人的一生可以不喧嘩，但只要持續深耕，微光也會成為文化的河流。
+          </p>
+        </div>
+        <button
+          onClick={() => window.location.reload()}
+          className="mt-12 px-8 py-3 bg-white/10 hover:bg-white/20 text-white rounded-full transition-colors border border-white/20 backdrop-blur-sm"
+        >
+          重新體驗生命地圖
+        </button>
+      </div>
+    </div>
+  );
+
+  const renderQuiz = () => {
+    const score = getQuizScore();
+    const passed = score >= 60;
+
+    return (
+      <div className="absolute inset-0 z-40 bg-slate-900 overflow-y-auto pt-20 pb-10 px-4">
+        <div className="max-w-3xl mx-auto space-y-8">
+          <div className="text-center mb-12">
+            <h2 className="text-3xl font-bold text-white mb-2">藝術傳承測驗</h2>
+            <p className="text-blue-300">回顧李澤藩的生命歷程，通過考驗以解鎖最終地圖。</p>
+          </div>
+
+          <div className="space-y-8">
+            {QUIZ_QUESTIONS.map((q, qIndex) => (
+              <div key={qIndex} className="bg-slate-800/50 border border-slate-700 rounded-xl p-6">
+                <h3 className="text-xl text-slate-100 mb-4">{qIndex + 1}. {q.question}</h3>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {q.options.map((opt, oIndex) => {
+                    const isSelected = quizAnswers[qIndex] === oIndex;
+                    let btnClass = "text-left p-4 rounded-lg border transition-all duration-300 ";
+                    
+                    if (!quizSubmitted) {
+                      btnClass += isSelected ? "bg-blue-600/50 border-blue-400 text-white" : "bg-slate-800/80 border-slate-600 text-slate-300 hover:border-blue-400/50 hover:bg-slate-700";
+                    } else {
+                      const isCorrect = q.correct === oIndex;
+                      if (isCorrect) {
+                        btnClass += "bg-emerald-600/50 border-emerald-400 text-white";
+                      } else if (isSelected && !isCorrect) {
+                        btnClass += "bg-red-600/50 border-red-400 text-white";
+                      } else {
+                        btnClass += "bg-slate-800/30 border-slate-700 text-slate-500 opacity-50";
+                      }
+                    }
+
+                    return (
+                      <button
+                        key={oIndex}
+                        onClick={() => handleQuizSelect(qIndex, oIndex)}
+                        disabled={quizSubmitted}
+                        className={btnClass}
+                      >
+                        <div className="flex justify-between items-center">
+                          <span>{opt}</span>
+                          {quizSubmitted && q.correct === oIndex && <CheckCircle className="w-5 h-5 text-emerald-400" />}
+                          {quizSubmitted && isSelected && q.correct !== oIndex && <XCircle className="w-5 h-5 text-red-400" />}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {!quizSubmitted ? (
+            <button
+              onClick={submitQuiz}
+              disabled={quizAnswers.includes(null)}
+              className="w-full py-4 mt-8 bg-blue-600 hover:bg-blue-500 disabled:bg-slate-700 disabled:text-slate-500 text-white rounded-xl font-bold text-lg transition-all"
+            >
+              提交答案
+            </button>
+          ) : (
+            <div className={`mt-8 p-8 rounded-xl text-center border ${passed ? 'bg-emerald-900/30 border-emerald-500/50' : 'bg-red-900/30 border-red-500/50'}`}>
+              <h2 className="text-3xl font-bold text-white mb-2">測驗分數：{score} 分</h2>
+              <p className="text-lg text-slate-300 mb-6">
+                {passed ? "恭喜通過！你已深刻理解李澤藩的藝術精神。" : "分數未達 60 分，請重新回顧他的生命故事。"}
+              </p>
+              {passed ? (
+                <button
+                  onClick={() => setShowEnding(true)}
+                  className="px-8 py-3 bg-emerald-600 hover:bg-emerald-500 text-white rounded-full font-bold transition-all shadow-[0_0_20px_rgba(16,185,129,0.4)]"
+                >
+                  觀看結局
+                </button>
+              ) : (
+                <button
+                  onClick={retryQuiz}
+                  className="px-8 py-3 bg-red-600 hover:bg-red-500 text-white rounded-full font-bold transition-all"
+                >
+                  重新測驗
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  };
+
+  if (showEnding) return renderEnding();
+  if (showQuiz) return renderQuiz();
+
+  return (
+    <div className="relative w-full h-screen overflow-hidden bg-slate-950 font-sans select-none">
+      
+      {/* 3D 背景運鏡模擬 (動態漸層與位置移動) */}
+      <div 
+        className={`absolute inset-[-50%] transition-all duration-[3000ms] ease-in-out bg-[radial-gradient(circle_at_center,_var(--tw-gradient-stops))] ${currentStage.bgColor} ${currentStage.bgPosition} opacity-60 mix-blend-screen blur-xl`}
+      />
+      <div className="absolute inset-0 bg-[url('https://www.transparenttextures.com/patterns/watercolor.png')] opacity-10 mix-blend-overlay pointer-events-none" />
+
+      {/* 濾鏡效果：平行時空 */}
+      <div className={`absolute inset-0 transition-all duration-1000 pointer-events-none ${isParallel ? 'backdrop-grayscale bg-black/60 z-40' : 'bg-transparent z-0'}`} />
+
+      {isParallel && renderParallelUniverse()}
+      
+      {!isParallel && renderStats()}
+
+      {/* 頂部導航列 / 時間軸 */}
+      <div className="absolute top-0 left-0 w-full p-6 flex justify-between items-start z-30 pointer-events-none">
+        <div className="flex flex-col text-white/90 drop-shadow-lg">
+          <div className="flex items-center space-x-2 text-sm font-semibold tracking-widest text-blue-200 mb-1">
+            <MapPin className="w-4 h-4" />
+            <span>{currentStage.location}</span>
+          </div>
+          <h1 className="text-3xl md:text-5xl font-bold tracking-wider">{currentStage.title}</h1>
+          <span className="text-xl md:text-2xl font-light text-slate-300 mt-2">{currentStage.year}</span>
+        </div>
+        
+        {/* 進度條 */}
+        <div className="hidden md:flex space-x-2">
+          {STAGES.map((s, idx) => (
+            <div 
+              key={idx} 
+              className={`h-2 rounded-full transition-all duration-500 ${idx === stageIndex ? 'w-12 bg-blue-400 shadow-[0_0_10px_rgba(96,165,250,0.8)]' : idx < stageIndex ? 'w-6 bg-blue-800' : 'w-6 bg-slate-800'}`}
+            />
+          ))}
+        </div>
+      </div>
+
+      {/* 中央敘事框 */}
+      {!isParallel && (
+        <div className="absolute bottom-10 left-1/2 -translate-x-1/2 w-full max-w-4xl px-4 z-30">
+          <div className="bg-slate-900/60 backdrop-blur-xl border border-slate-600/50 rounded-2xl p-6 md:p-8 shadow-2xl transition-all duration-500">
+            <p className="text-lg md:text-xl text-slate-200 leading-relaxed font-serif mb-8 text-justify">
+              {currentStage.description}
+            </p>
+
+            {currentStage.choice ? (
+              <div className="space-y-4">
+                <div className="text-sm text-blue-300 font-bold mb-2 flex items-center">
+                  <Camera className="w-4 h-4 mr-2" />
+                  {currentStage.choice.prompt}
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <button
+                    onClick={() => handleChoice(true)}
+                    className="flex flex-col items-center justify-center p-4 bg-gradient-to-br from-blue-900/50 to-slate-800 hover:from-blue-700 hover:to-slate-700 border border-blue-500/30 hover:border-blue-400 rounded-xl transition-all text-white shadow-lg group"
+                  >
+                    <span className="text-lg font-bold">{currentStage.choice.good}</span>
+                  </button>
+                  <button
+                    onClick={() => handleChoice(false)}
+                    className="flex flex-col items-center justify-center p-4 bg-gradient-to-br from-slate-800 to-slate-900 hover:bg-slate-700 border border-slate-700 hover:border-slate-500 rounded-xl transition-all text-slate-400 hover:text-slate-200"
+                  >
+                    <span className="text-lg">{currentStage.choice.bad}</span>
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="flex justify-end">
+                <button
+                  onClick={nextStage}
+                  className="flex items-center px-6 py-3 bg-blue-600/80 hover:bg-blue-500 text-white rounded-full font-bold transition-all shadow-[0_0_15px_rgba(37,99,235,0.4)] hover:shadow-[0_0_25px_rgba(59,130,246,0.6)]"
+                >
+                  繼續推進時間軸 <ChevronRight className="w-5 h-5 ml-2" />
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
